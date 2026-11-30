@@ -1,15 +1,15 @@
-import {readDocument,plan,fmt,generate,reproduce,clearResults,pending,observation,getPhotos} from './word.js'
+import {readDocument,plan,fmt,generate,reproduce,clearResults,pending,observation,getPhotos,templateAreas,editTemplateText} from './word.js'
 const app=document.querySelector('#app')
-let model=null,stage='plan',error='',urls=[]
+let model=null,stage='plan',error='',urls=[],area='heading',signatureImages={},savedTemplates=[]
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const e=esc
 function revoke(){urls.forEach(x=>URL.revokeObjectURL(x));urls=[]}
 const field=(r,k,label,type='text')=>'<label class="field">'+e(label)+'<input type="'+type+'" data-field="'+k+'" data-id="'+r.id+'" value="'+e(r[k])+'"></label>'
 const first=()=>model.records[0]
 const short=r=>{const m=r.name.match(/\(([^)]+)\)\s*$/);return m?m[1]:r.sku}
-function reset(){revoke();model=null;stage='plan';error='';render()}
-function start(){return '<section class="start"><h1>Inspeção a partir do Word</h1><p>Abra o documento de referência uma única vez. O sistema reutiliza identificação, critérios, tabelas e fotos.</p><label class="file">Abrir Word original<input id="source" type="file" accept=".docx"></label><p class="muted">Processamento no navegador. Nenhum documento é enviado ao servidor.</p><p id="status" role="status" class="error">'+e(error)+'</p></section>'}
-function common(){const r=first();return '<div class="heading"><div><h1>'+e(r.ref.replace(/-[A-Z]$/i,''))+' · '+e(r.client)+'</h1><small>'+e(model.fileName)+'</small></div><button data-action="reset" class="quiet">Outro documento</button></div><div class="bar"><strong>'+e([...new Set(model.records.map(x=>x.ref))].join(' · '))+'</strong><span>NF '+e(r.nf)+'</span><span>'+e(r.arrival)+'</span><span class="tag">IT do documento</span><span class="right muted">'+model.records.length+' registros · '+model.records.reduce((s,x)=>s+x.photoCount,0)+' fotos originais</span></div><nav class="tabs" aria-label="Fluxo">'+[['plan','Planejamento'],['execute','Inspeção'],['report','Laudo']].map(([k,v])=>'<button data-stage="'+k+'" '+(stage===k?'aria-current="step"':'')+'>'+v+'</button>').join('')+'</nav>'}
+function reset(){revoke();signatureImages={};model=null;stage='plan';error='';render()}
+function start(){return '<section class="start"><h1>ITs</h1><p>Cadastro de teste inicialmente vazio. Importe um Word para separar e editar o modelo sem redigitar.</p><label class="file">Abrir Word original<input id="source" type="file" accept=".docx"></label><p class="muted">Processamento no navegador. Nenhum documento é enviado ao servidor.</p><p id="status" role="status" class="error">'+e(error)+'</p></section>'}
+function common(){const r=first();return '<div class="heading"><div><h1>'+e(r.ref.replace(/-[A-Z]$/i,''))+' · '+e(r.client)+'</h1><small>'+e(model.fileName)+'</small></div><button data-action="reset" class="quiet">Outro documento</button></div><div class="bar"><strong>'+e([...new Set(model.records.map(x=>x.ref))].join(' · '))+'</strong><span>NF '+e(r.nf)+'</span><span>'+e(r.arrival)+'</span><span class="tag">IT do documento</span><span class="right muted">'+model.records.length+' registros · '+model.records.reduce((s,x)=>s+x.photoCount,0)+' fotos originais</span></div><nav class="tabs" aria-label="Fluxo">'+[['template','Cadastro da IT'],['plan','Planejamento'],['execute','Inspeção'],['report','Laudo']].map(([k,v])=>'<button data-stage="'+k+'" '+(stage===k?'aria-current="step"':'')+'>'+v+'</button>').join('')+'</nav>'}
 function planning(){
  return '<div class="heading"><h2>Conferir os produtos</h2><span class="tag">Independentes · mesma entrada quando indicado no Word</span></div><div class="tablewrap"><table><thead><tr><th>Entrada / SKU</th><th>Produto</th><th>Recebido</th><th>Caixas</th><th>Lote</th><th>Amostra</th><th>Ac/Re</th><th>Avaliar</th></tr></thead><tbody>'+model.records.map(r=>{const p=plan(r);return '<tr><td><strong>'+e(r.sku)+'</strong><small class="sub">'+e(r.ref)+'</small></td><td>'+e(r.name)+'</td><td><input type="number" min="1" step="1" aria-label="Recebido '+e(r.sku)+'" data-field="qty" data-id="'+r.id+'" value="'+r.qty+'"></td><td><input type="number" min="1" step="1" aria-label="Caixas '+e(r.sku)+'" data-field="boxes" data-id="'+r.id+'" value="'+r.boxes+'"></td><td><input aria-label="Lote '+e(r.sku)+'" data-field="lot" data-id="'+r.id+'" value="'+e(r.lot)+'"></td><td><span data-plan="sample" data-id="'+r.id+'">'+(p?fmt(p.sample):'—')+'</span></td><td><span data-plan="acRe" data-id="'+r.id+'">'+(p?e(p.acRe):'—')+'</span></td><td><span data-plan="boxes" data-id="'+r.id+'">'+(p?p.boxes+' cx.':'—')+'</span></td></tr>'}).join('')+'</tbody></table></div><p class="muted">'+e(first().level)+' · Plano calculado pela tabela da IT importada.</p><details><summary>Dados do recebimento e identificação</summary>'+model.records.map(r=>'<section class="panel"><h2>'+e(r.sku)+' · '+e(short(r))+'</h2><div class="grid">'+[['nf','Nota fiscal'],['arrival','Chegada'],['date','Inspeção'],['origin','Origem'],['transport','Transporte'],['pack','Embalagem / quantidade por caixa'],['material','Material'],['capacity','Capacidade']].map(([k,l])=>field(r,k,l)).join('')+'</div></section>').join('')+'</details><div class="foot"><span class="muted">Os resultados permanecem vazios até confirmação.</span><button class="primary" data-stage="execute" '+(model.records.every(r=>plan(r))?'':'disabled')+'>Iniciar inspeção →</button></div>'
 }
@@ -27,7 +27,15 @@ function report(){
  const groups=[...new Set(model.records.map(r=>r.ref))]
  return '<div class="heading"><h2>Laudo consolidado</h2><span class="tag">'+(missing.length?'Com pendências':'Pronto para gerar')+'</span></div><div class="panel"><strong>Caderno original da IT · 1 vez</strong><p class="muted">O Word mantém cabeçalho, rodapé, tabelas e fotos do modelo importado.</p></div>'+groups.map(g=>'<section class="panel"><h2>'+e(g)+'</h2>'+model.records.filter(r=>r.ref===g).map(r=>'<div class="bar"><strong>'+e(r.sku)+' · '+e(short(r))+'</strong><span>'+fmt(r.qty)+' un.</span><span>'+r.results.filter(x=>x==='C').length+' C / '+r.results.filter(x=>x==='NC').length+' NC / '+r.results.filter(x=>x==='NA').length+' NA</span><span>'+r.photoCount+' fotos</span><span class="right '+(r.decision==='aprovado'?'ok':'')+'">'+e(r.decision||'Pendente')+'</span></div><details><summary>Observação que sairá no Word</summary><p>'+e(r.retention===null?'Informe a retenção.':observation(r))+'</p></details>').join('')+'</section>').join('')+(missing.length?'<div class="notice"><strong>Antes de emitir:</strong><p>'+missing.map(e).join(' · ')+'</p></div>':'')+'<div class="foot"><button data-stage="execute" class="quiet">← Editar inspeção</button><button data-action="word" class="primary" '+(missing.length?'disabled':'')+'>Gerar Word (.docx)</button></div><p class="muted">Documento de teste, sem lançamento no SGQ. Os registros continuam separados por SKU e recebimento.</p>'
 }
-function render(){app.innerHTML=model?common()+(stage==='plan'?planning():stage==='execute'?execution():report())+(error?'<p class="error" role="alert">'+e(error)+'</p>':''):start()}
+function template(){
+ const labels={heading:'Cabeçalho e rodapé',booklet:'Caderno (1 a 9)',registration:'Registro de inspeção'};
+ const fields=model.areas?.[area]||[];
+ return '<div class="heading"><h2>Editar IT</h2><button class="primary" data-stage="plan">Usar modelo →</button></div><nav class="tabs">'+Object.entries(labels).map(([k,v])=>'<button data-area="'+k+'" '+(k===area?'aria-current="step"':'')+'>'+v+'</button>').join('')+'</nav><section class="panel">'+(area==='registration'?'<p class="muted">Campos da identificação, amostragem, decisão e fotos são preenchidos automaticamente. Edite os requisitos abaixo.</p>':'<p class="muted">Edite os textos preservando a estrutura Word original. Tabelas, imagens e estilos não são recriados.</p>')+fields.map((f,i)=>'<label class="field editor-line">'+(area==='registration'?e(f.type)+' · '+(i+1):'')+'<textarea data-template-index="'+i+'" rows="'+(f.text.length>180?4:2)+'">'+e(f.text)+'</textarea></label>').join('')+'</section><p class="muted">Modelo em memória nesta sessão de teste; nenhuma alteração no catálogo antigo.</p>';
+}
+function signaturePanel(){
+ return '<section class="panel"><h2>Assinaturas</h2><p class="muted">Somente para teste. Escolha PNG ou JPG e confirme a aplicação em cada registro. Não há autenticação individual nesta bancada.</p><div class="grid">'+[['inspector','Inspetor'],['rt','Responsável técnico']].map(([k,l])=>'<label class="field">'+l+'<input type="file" data-signature-file="'+k+'" accept="image/png,image/jpeg"><span>'+ (signatureImages[k]?'Imagem carregada':'Sem imagem')+'</span></label>').join('')+'</div>'+model.records.map(r=>'<div class="bar"><strong>'+e(r.sku)+'</strong>'+[['inspector','Inspecionado por'],['rt','Responsável técnico']].map(([k,l])=>'<button data-sign="'+r.id+'|'+k+'" '+(!signatureImages[k]||!r[k].trim()||!r.decision?'disabled':'')+'>'+ (r.signatures?.[k]?'Remover assinatura: ':'Confirmar assinatura: ')+l+'</button>').join('')+'</div>').join('')+'</section>';
+}
+function render(){app.innerHTML=model?common()+(stage==='template'?template():stage==='plan'?planning():stage==='execute'?execution():signaturePanel()+report())+(error?'<p class="error" role="alert">'+e(error)+'</p>':''):start()}
 function dialog(title,body,foot){
  const d=document.createElement('dialog');d.innerHTML='<h2>'+e(title)+'</h2>'+body+'<div class="actions"><button data-action="close">Cancelar</button>'+foot+'</div>'
  d.addEventListener('close',()=>d.remove());document.body.append(d);d.showModal();return d
@@ -46,21 +54,30 @@ async function showPhotos(id){
 }
 document.addEventListener('change',async event=>{
  const t=event.target
+ if(t.dataset.signatureFile&&model&&t.files[0]){
+  try{const file=t.files[0];if(!['image/png','image/jpeg'].includes(file.type)||file.size>2_000_000)throw Error('Selecione PNG ou JPG de até 2 MB.');
+   const image=await createImageBitmap(file);if(!image.width||!image.height||image.width*image.height>10_000_000){image.close();throw Error('Imagem acima do limite.');}
+   const canvas=document.createElement('canvas');const scale=Math.min(1,700/image.width,350/image.height);canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);image.close();
+   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw Error('Não foi possível preparar a assinatura.');
+   const key=t.dataset.signatureFile;signatureImages[key]={type:'image/png',bytes:new Uint8Array(await blob.arrayBuffer()),width:canvas.width,height:canvas.height};for(const r of model.records)if(r.signatures)delete r.signatures[key];error='';render();
+  }catch(ex){error=ex.message;render()}return;
+ }
  if(t.id==='source'){
   if(!t.files[0])return
   document.querySelector('#status').textContent='Lendo documento…'
   t.disabled=true
-  try{const parsed=await readDocument(t.files[0]);revoke();model=parsed;stage='plan';error='';render()}
+  try{const parsed=await readDocument(t.files[0]);parsed.areas=await templateAreas(parsed);revoke();model=parsed;stage='plan';error='';render()}
   catch(ex){error=ex.message;render()}
  }
 })
 document.addEventListener('input',event=>{
  const t=event.target
+ if(t.dataset.templateIndex!==undefined&&model){try{editTemplateText(model,area,Number(t.dataset.templateIndex),t.value);error=''}catch(ex){error=ex.message}return}
  const k=t.dataset.field;if(!k||!model)return
  const r=model.records[Number(t.dataset.id)]
  if(!r)return
  const value=['qty','boxes','retention'].includes(k)?(t.value===''?null:Number(t.value)):t.value
- r[k]=value
+ r[k]=value;r.signatures={}
  if(k!=='decision'){r.decision='';const d=app.querySelector('[data-field="decision"][data-id="'+r.id+'"]');if(d)d.value=''}
  const computed=plan(r)
  for(const node of app.querySelectorAll('[data-plan][data-id="'+r.id+'"]'))node.textContent=computed?(node.dataset.plan==='sample'?fmt(computed.sample):node.dataset.plan==='boxes'?computed.boxes+' cx.':computed.acRe):'—'
@@ -71,8 +88,11 @@ document.addEventListener('input',event=>{
 document.addEventListener('click',async ev=>{
  const b=ev.target.closest('button');if(!b||b.disabled||!model)return
  const d=b.dataset,a=d.action
+ if(d.area){area=d.area;error='';render();return}
+ if(d.sign){const [id,role]=d.sign.split('|'),r=model.records[Number(id)];r.signatures??={};
+  if(r.signatures[role])delete r.signatures[role];else if(signatureImages[role]&&r[role].trim()&&r.decision&&confirm('Confirmar aplicação da assinatura de '+r[role]+' neste registro de teste?'))r.signatures[role]={...signatureImages[role],confirmedAt:new Date().toISOString()};render();return}
  if(d.stage){stage=d.stage;error='';render();return}
- if(d.result){const [id,i,k]=d.result.split('|'),r=model.records[Number(id)];r.results[Number(i)]=r.results[Number(i)]===k?'':k;r.decision='';render();return}
+ if(d.result){const [id,i,k]=d.result.split('|'),r=model.records[Number(id)];r.results[Number(i)]=r.results[Number(i)]===k?'':k;r.decision='';r.signatures={};render();return}
  if(d.photo!==undefined){await showPhotos(Number(d.photo));return}
  if(a==='close'){b.closest('dialog').close();return}
  if(a==='reset'){if(confirm('Descartar a simulação atual? O Word original permanecerá intacto.'))reset();return}
@@ -81,12 +101,12 @@ document.addEventListener('click',async ev=>{
  if(a==='apply-batch'){
   const d=b.closest('dialog'),units=[...d.querySelectorAll('[name=unit]:checked')].map(t=>Number(t.value)),checks=[...d.querySelectorAll('[name=check]:checked')].map(t=>Number(t.value)),v=d.querySelector('[name=result]').value,reason=d.querySelector('[name=reason]').value.trim()
   if(!units.length||!checks.length||!v||(v==='NA'&&!reason)){d.querySelector('[data-batch-error]').textContent='Selecione os produtos, verificações e resultado. Justifique NA.';return}
-  for(const i of units){const r=model.records[i];checks.forEach(j=>r.results[j]=v);if(v==='NA')r.na=reason;r.decision=''}
+  for(const i of units){const r=model.records[i];checks.forEach(j=>r.results[j]=v);if(v==='NA')r.na=reason;r.decision='';r.signatures={}}
   d.close();render();return
  }
  if(a==='original'){if(confirm('Reproduzir os resultados e a retenção registrados no documento original? Esta ação substitui os resultados da simulação.')){model.records.forEach(reproduce);render()}return}
  if(a==='word'){
-  try{const blob=generate(model),url=URL.createObjectURL(blob),a=document.createElement('a')
+  try{const blob=await generate(model),url=URL.createObjectURL(blob),a=document.createElement('a')
    a.href=url;a.download='TESTE - '+model.fileName.replace(/\.docx$/i,'')+'.docx';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);error='';render()}
   catch(ex){error=ex.message;render()}
  }

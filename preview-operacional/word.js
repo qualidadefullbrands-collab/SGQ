@@ -126,7 +126,7 @@ export async function readDocument(file){
  if(rels)for(const x of rels.documentElement.children){const path=x.getAttribute('Target')||'',id=x.getAttribute('Id');if(id&&/^media\/[^/\\]+\.(?:jpg|jpeg|png|gif|webp)$/i.test(path)&&x.getAttribute('TargetMode')!=='External')images.set(id,'word/'+path)}
  return {archive,xml,records,images,fileName:file.name}
 }
-export function reproduce(r){r.results=r.checks.map(c=>c.original);r.retention=r.original.retention;r.na=r.original.na;r.extra=r.original.extra;r.decision=r.original.decision}
+export function reproduce(r){r.signatures={};r.results=r.checks.map(c=>c.original);r.retention=r.original.retention;r.na=r.original.na;r.extra=r.original.extra;r.decision=r.original.decision}
 export function clearResults(r){r.results=r.checks.map(()=> '');r.retention=null;r.na='';r.extra='';r.decision=''}
 export function pending(r){
  const p=[];if(!plan(r))p.push('Plano de amostragem')
@@ -144,11 +144,68 @@ export function observation(r){
  const nc=r.results.flatMap((v,i)=>v==='NC'?[i+1]:[])
  return [nc.length?'Não conformidade: itens '+nc.join(', ')+'.':'Inspeção conforme nos itens aplicáveis.',na.length?'Itens '+na.join(' e ')+': NA ('+r.na.trim()+').':'',r.extra.trim(),'Recebidas '+fmt(r.qty)+' un.; '+fmt(r.retention)+' un. destinadas à retenção, restando '+fmt(r.qty-r.retention)+' un.'].filter(Boolean).join(' ')
 }
-export function generate(model){
+export async function templateAreas(model){
+ const body=nodes(model.xml,'body')[0],first=model.records[0].refs.ident,children=Array.from(body.children);
+ const boundary=children.indexOf(model.records[0].refs.title||first);
+ const headerParts=[...model.archive.keys()].filter(n=>/^word\/(header|footer)\d+\.xml$/.test(n));
+ const parts=[];
+ for(const path of headerParts){const xml=parseXml(await member(model.archive,path));parts.push({path,xml});}
+ const fields=(els)=>els.flatMap(el=>(el.localName==='p'?[el]:nodes(el,'p')).filter(p=>txt(p)&&!nodes(p,'drawing').length&&!nodes(p,'instrText').length&&!nodes(p,'fldChar').length).map(p=>({node:p,text:txt(p)})));
+ const heading=parts.flatMap(p=>fields([p.xml.documentElement]).map(f=>({...f,part:p})));
+ const booklet=fields(children.slice(0,boundary));
+ const record=model.records[0];
+ const registration=record.checks.map((x,i)=>({index:i,text:x.label,type:x.type}));
+ return {parts,heading,booklet,registration};
+}
+export function editTemplateText(model,area,index,value){
+ const a=model.areas,field=a[area]?.[index];if(!field)fail('Campo não localizado.');
+ if(area==='registration'){
+  if(!value.trim())fail('O requisito não pode ficar vazio.');
+  for(const r of model.records){r.checks[index].label=value;set(r.refs.check,index+2,1,value);r.results[index]='';r.decision='';r.signatures={};}
+ }else{setText(field.node,value);field.text=value;if(field.part)field.part.dirty=true;for(const r of model.records){r.decision='';r.signatures={};}}
+}
+function newMember(archive,name,bytes){
+ if(archive.has(name))fail('Componente duplicado: '+name);
+ archive.set(name,{name,method:0,crc:crc32(bytes),compressed:bytes,uncompressed:bytes.length,time:0,date:33,external:0});
+}
+const PKG='http://schemas.openxmlformats.org/package/2006/relationships', CT='http://schemas.openxmlformats.org/package/2006/content-types';
+const WP='http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing', PIC='http://schemas.openxmlformats.org/drawingml/2006/picture';
+function element(doc,ns,name,attrs={},children=[]){const el=doc.createElementNS(ns,name);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));for(const ch of children)el.append(ch);return el;}
+function insertSignature(target,id,number,signature){
+ const d=target.ownerDocument,E=(ns,n,a={},c=[])=>element(d,ns,n,a,c);
+ const cx= Math.round(Math.min(1100000,330000*signature.width/signature.height)), cy=Math.round(cx*signature.height/signature.width);
+ const blip=E(DRAW,'a:blip');blip.setAttributeNS(REL,'r:embed',id);
+ const shape=E(PIC,'pic:pic',{},[
+ E(PIC,'pic:nvPicPr',{},[E(PIC,'pic:cNvPr',{id:0,name:'Assinatura'}),E(PIC,'pic:cNvPicPr')]),
+ E(PIC,'pic:blipFill',{},[blip,E(DRAW,'a:stretch',{},[E(DRAW,'a:fillRect')])]),
+ E(PIC,'pic:spPr',{},[E(DRAW,'a:xfrm',{},[E(DRAW,'a:off',{x:0,y:0}),E(DRAW,'a:ext',{cx,cy})]),E(DRAW,'a:prstGeom',{prst:'rect'},[E(DRAW,'a:avLst')])])
+ ]);
+ const inline=E(WP,'wp:inline',{distT:0,distB:0,distL:0,distR:0},[E(WP,'wp:extent',{cx,cy}),E(WP,'wp:docPr',{id:number,name:'Assinatura '+number}),E(DRAW,'a:graphic',{},[E(DRAW,'a:graphicData',{uri:PIC},[shape])])]);
+ const p=E(WORD,'w:p',{},[E(WORD,'w:r',{},[E(WORD,'w:drawing',{},[inline])])]);target.append(p);
+}
+async function addSignatures(model,copy){
+ const signed=model.records.flatMap(r=>['inspector','rt'].flatMap(role=>r.signatures?.[role]?[{r,role,signature:r.signatures[role]}]:[]));
+ if(!signed.length)return;
+ const relPath='word/_rels/document.xml.rels',ctPath='[Content_Types].xml';
+ const rels=parseXml(await member(copy,relPath)),types=parseXml(await member(copy,ctPath));
+ let n=Math.max(0,...Array.from(model.xml.getElementsByTagNameNS(WP,'docPr')).map(x=>Number(x.getAttribute('id'))||0));
+ const existing=new Set(Array.from(rels.documentElement.children).map(x=>x.getAttribute('Id')));
+ for(const {r,role,signature} of signed){
+  const ext=signature.type==='image/png'?'png':'jpg';let id,path;
+  do{n++;id='rIdSgqSignature'+n;path='word/media/sgq-signature-'+n+'.'+ext;}while(existing.has(id)||copy.has(path));
+  newMember(copy,path,signature.bytes);
+  rels.documentElement.append(element(rels,PKG,'Relationship',{Id:id,Type:REL+'/image',Target:path.slice(5)}));
+  if(!Array.from(types.documentElement.children).some(x=>x.getAttribute('Extension')===ext))types.documentElement.append(element(types,CT,'Default',{Extension:ext,ContentType:signature.type}));
+  insertSignature(cell(r.refs.result,role==='inspector'?2:3,1),id,n,signature);
+ }
+ replaceMember(copy,relPath,enc.encode(new XMLSerializer().serializeToString(rels)));
+ replaceMember(copy,ctPath,enc.encode(new XMLSerializer().serializeToString(types)));
+}
+export async function generate(model){
  if(model.records.some(r=>pending(r).length))fail('Conclua as pendências antes de gerar o Word.')
  for(const r of model.records){
   const {ident,sampling,check,result,title}=r.refs,p=plan(r)
-  if(title)setText(title,'REGISTRO DE INSPEÇÃO — TESTE')
+  if(title&&norm(txt(title))==='registro de inspecao')setText(title,'REGISTRO DE INSPEÇÃO — TESTE')
   set(ident,1,1,r.name);set(ident,1,3,r.sku);set(ident,2,1,r.client);set(ident,2,3,r.ref);set(ident,3,1,r.nf);set(ident,3,3,r.lot)
   set(ident,4,1,r.material);set(ident,4,3,r.capacity);set(ident,5,1,r.origin);set(ident,5,3,r.transport);set(ident,6,1,fmt(r.qty)+' un.');set(ident,6,3,r.pack);set(ident,7,1,fmt(r.boxes));set(ident,7,3,r.arrival);set(ident,8,1,r.date)
   set(sampling,1,1,r.level);set(sampling,2,1,fmt(p.sample)+' unidades');set(sampling,2,3,p.boxes+' caixas')
@@ -156,7 +213,15 @@ export function generate(model){
   set(result,1,1,(r.decision==='aprovado'?'( X ) APROVADO          (   ) REPROVADO':'(   ) APROVADO          ( X ) REPROVADO'))
   set(result,2,1,r.inspector);set(result,2,3,r.date);set(result,3,1,r.rt);set(result,4,1,observation(r))
  }
- const copy=new Map(model.archive);replaceMember(copy,'word/document.xml',enc.encode(new XMLSerializer().serializeToString(model.xml)))
+ const copy=new Map(model.archive);
+ // Remove only images inserted by this generator on previous exports, not original photos.
+ for(const r of model.records)for(const role of ['inspector','rt']){
+  const target=cell(r.refs.result,role==='inspector'?2:3,1);
+  for(const p of kids(target,'p'))if(Array.from(p.getElementsByTagNameNS(WP,'docPr')).some(x=>(x.getAttribute('name')||'').startsWith('Assinatura ')))p.remove();
+ }
+ await addSignatures(model,copy);
+ for(const part of model.areas?.parts||[])if(part.dirty)replaceMember(copy,part.path,enc.encode(new XMLSerializer().serializeToString(part.xml)));
+ replaceMember(copy,'word/document.xml',enc.encode(new XMLSerializer().serializeToString(model.xml)));
  return writeZip(copy)
 }
 export async function getPhotos(model,r){
