@@ -766,3 +766,25 @@ body:has(.sgq-operational-shell){background:#f5f7f9!important}
  .sgq-operational-shell .sgq-it-library-card{padding:14px;display:grid;grid-template-columns:1fr}
  .sgq-operational-shell .sgq-it-library-actions{justify-content:flex-start}
 }
+
+.sgq-operational-shell .sgq-report-disclosure{margin:0 0 16px;background:#fff;border:1px solid #dce3ea;border-radius:8px;padding:12px 16px}
+.sgq-operational-shell .sgq-report-disclosure>summary{cursor:pointer;color:#215b9c;font-weight:650;font-size:16px}
+.sgq-operational-shell .sgq-report-disclosure[open]>.sgq-report-panel{margin:12px 0 0;border:0;padding:0;box-shadow:none}
+.sgq-operational-shell[data-sgq-screen="fotos-mobile"]{width:100%!important;margin:0!important;padding:0!important}
+.sgq-operational-shell .sgq-mobile-title h1{font-size:clamp(25px,4vw,32px)}
+.sgq-operational-shell .sgq-mobile-description{font-size:16px}
+.sgq-operational-shell .sgq-mobile-photo-header>button{font-size:15px;min-height:44px}
+.sgq-operational-shell .sgq-mobile-process{border-radius:9px;box-shadow:none;gap:8px}
+.sgq-operational-shell .sgq-mobile-process-header small,.sgq-operational-shell .sgq-mobile-batch-title small{font-size:14px}
+.sgq-operational-shell .sgq-mobile-process>b,.sgq-operational-shell .sgq-mobile-notice,.sgq-operational-shell .sgq-mobile-section-head small{font-size:15px}
+.sgq-operational-shell .sgq-mobile-section-head strong,.sgq-operational-shell .sgq-mobile-batch-title strong{font-size:18px}
+.sgq-operational-shell .sgq-mobile-capture label{font-size:16px}
+.sgq-operational-shell .sgq-mobile-panel{box-shadow:none;border-radius:10px}
+.sgq-operational-shell .sgq-mobile-save{font-size:16px;background:#215b9c;border-radius:8px}
+.sgq-operational-shell .sgq-mobile-saved-grid figcaption,.sgq-operational-shell .sgq-mobile-photo-actions button{font-size:14px}
+.sgq-operational-shell .sgq-mobile-photo-actions button{min-height:44px}
+.login-shell .login-card{font-size:16px;line-height:1.5;box-shadow:none;border-radius:12px}
+.login-shell .login-card h1{font-size:28px}
+.login-shell .login-card label{font-size:16px}
+.login-shell .login-card :is(input,button){font-size:16px;min-height:46px}
+@media(max-width:560px){.sgq-operational-shell .sgq-mobile-body{padding:16px 12px 48px}}
