@@ -3722,7 +3722,7 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
       <a href="#sgq-primary-content" className="sgq-skip-link">Pular para o conteúdo</a>
       <aside className="sgq-side-nav sgq-inspection-nav" aria-label="Navegação de inspeções">
         <div className="sgq-side-brand"><span className="sgq-brand-symbol"><ClipboardCheck size={29}/></span><div><b>SGQ</b><small>Inspeções</small></div></div>
-        <div className="sgq-side-caption">INSPEÇÕES</div>
+        
         <button type="button" className={tab==='quadro'||tab==='execucao'||tab==='nova'?'selected':''} aria-current={tab==='quadro'||tab==='execucao'||tab==='nova'?'page':undefined} onClick={()=>setTab('quadro')}><CheckCircle2 size={19}/> Central de inspeções</button>
         <button type="button" className={tab==='inspecoes'?'selected':''} aria-current={tab==='inspecoes'?'page':undefined} onClick={()=>{setFocusedProcessId(null);setTab('inspecoes')}}><ClipboardCheck size={19}/> Processos</button>
         <button type="button" className={tab==='its'?'selected':''} aria-current={tab==='its'?'page':undefined} onClick={()=>{setTab('its');setError('')}}><FileText size={19}/> Instruções técnicas</button>
@@ -3732,8 +3732,7 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
       <header className="topbar" aria-label="Cabeçalho do SGQ">
         <div className="sgq-topbar-context">
           <button type="button" className="sgq-topbar-home" onClick={()=>setTab('quadro')} aria-label="Ir às inspeções"><ClipboardCheck size={19}/></button>
-          <span>SGQ</span>
-          <ChevronRight size={15} className="sgq-topbar-chevron" aria-hidden="true"/>
+          
           <strong>{({
             painel:'Painel',insights:'Insights',inspecoes:'Processos',quadro:'Inspeções',nova:'Nova inspeção',
             execucao:'Execução da inspeção',estoque:'Estoque',auditorias:'Inspeções Armazém',
@@ -3934,11 +3933,11 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
         <section className="workspace sgq-workspace-form sgq-screen-nova">
           <div className="page-title">
             <div><span className="eyebrow">OPERAÇÃO · INSPEÇÕES</span><h1>{editingInspectionId?'Editar inspeção':editingProcessId?'Editar processo':'Nova inspeção'}</h1>
-              <p className="page-subtitle">Identifique o FST, confirme o recebimento e selecione a instrução técnica para iniciar a inspeção.</p>
+              
             </div>
             <div className="row-actions">
               
-              {processes[0] && <button className="secondary" type="button" onClick={()=>reuseProcess(processes[0])}><Copy size={16}/> Reutilizar últimos dados gerais</button>}
+              {processes[0] && <button className="secondary" type="button" onClick={()=>reuseProcess(processes[0])}><Copy size={16}/> Reutilizar último FST</button>}
               {inspection.processoId && <button className="secondary" type="button" onClick={resetNewInspection}>Novo processo</button>}
               {!inspection.processoId && !editingInspectionId && !editingProcessId && <button className="secondary" type="button"
                 disabled={inspectionBusy||!parentFstCode(inspection.codigo)||!inspection.itVersionId}
@@ -4156,7 +4155,7 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
             </section>
 
             {distinctSkuCount>1&&<section className="panel section-card sgq-kit-classification" aria-label="Classificação dos SKUs">
-              <div className="section-title"><div><h2>Como esses SKUs se relacionam?</h2><span className="section-note">{distinctSkuCount} códigos distintos nesta entrada</span></div></div>
+              <div className="section-title"><div><h2>Relação entre SKUs</h2><span className="section-note">{distinctSkuCount} códigos distintos nesta entrada</span></div></div>
               <div className="sgq-kit-choice-grid">
                 <label className={'sgq-kit-choice '+(isComponentSet===true?'selected':'')}>
                   <input type="radio" name="sgq-kit-classification" checked={isComponentSet===true} onChange={()=>setIsComponentSet(true)}/>
@@ -4168,7 +4167,7 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
                 </label>
               </div>
               {isComponentSet===null&&(kitHistoryCount>0||independentHistoryCount>0)&&<p className="field-hint sgq-kit-history-hint">{kitHistoryCount>0&&independentHistoryCount>0?'Há classificações anteriores diferentes para estes mesmos SKUs. Confirme a relação neste recebimento.':kitHistoryCount>0?'Sugestão: kit. Esta combinação exata já foi confirmada como conjunto em '+kitHistoryCount+' inspeção(ões).':'Sugestão: independentes. Esta combinação exata já foi registrada separadamente em '+independentHistoryCount+' cadastro(s).'} O SGQ não decide apenas pelo FST.</p>}
-              {isComponentSet===null&&<p className="field-hint">Escolha uma classificação antes de salvar. O SGQ não presume que SKUs do mesmo PV formem um kit.</p>}
+              {isComponentSet===null&&<p className="field-hint">Selecione kit ou produtos independentes.</p>}
               {isComponentSet===false&&<div className="sgq-independent-review">
                 <strong>{distinctSkuCount} inspeções · um FST · um documento com anexos separados</strong>
                 <p>Confira a IT e o nível de cada SKU. Os dados gerais são preenchidos uma vez. Ao iniciar, somente a primeira inspeção será iniciada; as demais ficam na fila.</p>
@@ -4215,8 +4214,8 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
           <div className="page-title">
             <div>
               <span className="eyebrow">INSPEÇÃO · {formatFst(detail.grupos_inspecao?.processos?.codigo)}</span>
-              <h1>{detail.grupos_inspecao?.processos?.cliente || detail.grupos_inspecao?.nome || 'Inspeção'}</h1>
-              <p className="page-subtitle">Registre cada etapa, confira as evidências e emita o laudo ao concluir.</p>
+              <h1>{formatFst(detail.grupos_inspecao?.processos?.codigo)}{detail.grupos_inspecao?.subprocesso_codigo?' · '+detail.grupos_inspecao.subprocesso_codigo:''}</h1>
+              
             </div>
             <div className="row-actions">
               <span className="pill">{statusLabel(detail.status)}</span>
@@ -4228,22 +4227,22 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
                 setAllowDimensionalRectification(true)
               }}><Edit3 size={16}/>{allowDimensionalRectification?'Encerrar edição':'Editar inspeção concluída'}</button>}
 
-              {detail.status==='concluida' && <button className="secondary" type="button" disabled={wordDownloading} title="Gerar Word atualizado apenas sob demanda, sem salvá-lo no banco" onClick={()=>void downloadInspectionWord()}><FileDown size={16}/>{wordDownloading?'Gerando laudo…':'Gerar Laudo'}</button>}
+              {detail.status==='concluida' && <button className="primary" type="button" disabled={wordDownloading} title="Gerar Word atualizado apenas sob demanda, sem salvá-lo no banco" onClick={()=>void downloadInspectionWord()}><FileDown size={16}/>{wordDownloading?'Gerando laudo…':'Gerar Laudo'}</button>}
               {canDelete && <button className="danger icon-only" title="Excluir inspeção" onClick={()=>deleteInspection({id:detail.id,numero:detail.numero})}><Trash2 size={16}/></button>}
             </div>
           </div>
 
           {detail.status==='concluida' && allowDimensionalRectification && <div className="alert">Modo de retificação: as alterações são auditadas e entram no próximo laudo gerado.</div>}
           {detail.status==='concluida' && (
-            <ReportReadinessPanel
+            <details className="sgq-report-disclosure" open={wordStatus?.pending?.length?true:undefined}><summary>Verificar laudo e pendências</summary><ReportReadinessPanel
               status={wordStatus}
               checking={wordCheckBusy}
               generating={wordDownloading}
               consolidated={Boolean(detail.grupos_inspecao?.processo_id && detail.grupos_inspecao?.subprocesso_codigo)}
               onCheck={()=>void refreshWordStatus()}
               onGenerate={()=>void downloadInspectionWord()}
-            />
-          )}
+            /></details>
+          )
           <InspectionJourney
             activeStage={activeStage}
             onSelectStage={selectInspectionStage}
@@ -4563,7 +4562,7 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
           <section id="sec-fotos" className={'panel section-card inspection-stage'+(activeStage==='fotos'?'':' inspection-stage-hidden')}>
             {detailStageLoading==='fotos'&&<div className="stage-data-loading">Carregando fotos…</div>}
             <div className="section-title">
-              <div><h2>Fotos da inspeção</h2><span className="section-note">Fotografias e identificação visual do produto.</span></div>
+              <div><h2>Fotos da inspeção</h2></div>
               <div className="row-actions"><span className="pill">{detail.photos?.length ?? 0} enviada(s)</span>
                 <button className="secondary small" type="button" onClick={()=>void refreshInspectionPhotoEvidence()}><RefreshCw size={15}/> Atualizar fotos</button>
               </div>
@@ -4685,7 +4684,7 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
                 <h2>Retenção de amostras (opcional)</h2>
                 <span className={'result-badge '+detail.resultado}>{statusLabel(detail.resultado)}</span>
               </div>
-              <p className="section-note">Esta etapa não é obrigatória. Você pode pular sem justificar e registrar amostras depois, se necessário.</p>
+              <p className="section-note">Opcional. Você pode registrar amostras depois.</p>
               {(detail.retained ?? []).length>0 && <div className="alert success">Já existem {(detail.retained ?? []).length} amostra(s) deste registro no estoque.</div>}
               {retentionSuggestion.quantidade!=null && <div className="retention-suggestion"><Sparkles size={15}/><span>Sugestão de retenção: <b>{retentionSuggestion.quantidade} un.</b> com base na observação interna.</span></div>}
               {(detail.items ?? []).map((link:any)=>{
@@ -4727,7 +4726,7 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
       {tab==='its' && (
         <section className="workspace sgq-screen-its">
           <div className="page-title"><div><span className="eyebrow">QUALIDADE · CONTROLE DOCUMENTAL</span><h1>{wordWorkspaceOpen?'Editor de IT e Word':itDemoOpen?'Editor anterior de IT':'Biblioteca de ITs'}</h1>
-            {!itDemoOpen&&!wordWorkspaceOpen&&<p className="page-subtitle">Gerencie versões, vigência e critérios das instruções técnicas.</p>}</div>
+            </div>
             <div className="row-actions">
               {!itDemoOpen&&!wordWorkspaceOpen&&<button type="button" className="secondary" disabled={catalogsLoading} onClick={()=>void loadCatalogs(true)}><RefreshCw size={16}/> {catalogsLoading?'Atualizando…':'Atualizar ITs'}</button>}
               {wordWorkspaceOpen||itDemoOpen?<button type="button" className="secondary" onClick={()=>{setWordWorkspaceOpen(false);setItDemoOpen(false);void loadCatalogs(true)}}>Voltar à biblioteca</button>:<>
@@ -4752,7 +4751,7 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
             <details className="sgq-it-upload-panel">
               <summary>Importar IT existente (Word ou PDF)</summary>
               <div className="sgq-it-upload-content">
-                <p>Cadastre um documento para leitura e revisão da estrutura antes da publicação.</p>
+                
                 <form className="panel section-card" onSubmit={uploadIt}>
               <h2>Nova IT</h2>
               <div className="form-grid">
