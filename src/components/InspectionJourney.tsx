@@ -34,6 +34,7 @@ type Props = {
   testsDone: boolean
   photoCount: number
   retentionDone: boolean
+  showRetention?: boolean
 }
 
 /**
@@ -45,7 +46,7 @@ type Props = {
 export default function InspectionJourney({
   activeStage, onSelectStage, processCode, inspectionNumber, client, nf,
   instruction, instructionSelected, inspectionStatus, samplingDone,
-  checklistDone, dimensionsDone, testsDone, photoCount, retentionDone,
+  checklistDone, dimensionsDone, testsDone, photoCount, retentionDone, showRetention=false,
 }: Props) {
   const steps: JourneyStep[] = [
     { id: 'dados', title: 'Dados', done: instructionSelected },
@@ -57,6 +58,7 @@ export default function InspectionJourney({
     { id: 'resultado', title: 'Resultado', done: inspectionStatus === 'concluida' },
     { id: 'retencao', title: 'Retenção', done: retentionDone, optional: true },
   ]
+  if(!showRetention)steps.pop()
   const currentIndex = Math.max(0, steps.findIndex(step => step.id === activeStage))
   const previousStep = steps[currentIndex - 1]
   const nextStep = steps[currentIndex + 1]
