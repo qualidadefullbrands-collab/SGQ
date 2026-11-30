@@ -788,3 +788,39 @@ body:has(.sgq-operational-shell){background:#f5f7f9!important}
 .login-shell .login-card label{font-size:16px}
 .login-shell .login-card :is(input,button){font-size:16px;min-height:46px}
 @media(max-width:560px){.sgq-operational-shell .sgq-mobile-body{padding:16px 12px 48px}}
+
+/* Process workspace: distinct cards and prominent editing actions. */
+.sgq-operational-shell[data-sgq-screen] .topbar{min-height:70px}
+.sgq-operational-shell[data-sgq-screen] .sgq-topbar-context strong{font-size:20px;line-height:1.3;font-weight:700}
+.sgq-operational-shell[data-sgq-screen] .sgq-user-identity strong{font-size:17px}
+.sgq-operational-shell[data-sgq-screen] .sgq-user-identity small{font-size:15px}
+.sgq-operational-shell[data-sgq-screen] .sgq-side-nav>button{font-size:18px;line-height:1.3}
+.sgq-operational-shell[data-sgq-screen] .inspection-stage-tab{font-size:17px!important;min-height:48px}
+.sgq-operational-shell .sgq-process-tree{gap:18px}
+.sgq-operational-shell .sgq-process-tree :is(.sgq-process-node,.sgq-subprocess-node){border:2px solid #899bad;border-radius:11px;background:#fff;box-shadow:none}
+.sgq-operational-shell .sgq-process-tree .sgq-process-approved{border-color:#25804b}
+.sgq-operational-shell .sgq-process-tree .sgq-process-rejected{border-color:#b93242}
+.sgq-operational-shell .sgq-process-tree .sgq-process-active{border-color:#2c6ba4}
+.sgq-operational-shell .sgq-process-tree .sgq-process-pending{border-color:#899bad}
+.sgq-operational-shell .sgq-process-node-heading{padding:20px;gap:16px}
+.sgq-operational-shell .sgq-process-node-identity strong{font-size:22px}
+.sgq-operational-shell .sgq-process-node-identity>span:last-child{font-size:18px}
+.sgq-operational-shell .sgq-process-node-summary{font-size:16px}
+.sgq-operational-shell .sgq-process-status{font-size:16px;font-weight:700}
+.sgq-operational-shell .sgq-process-approved>.sgq-process-node-heading .sgq-process-status,.sgq-operational-shell .sgq-process-approved>.sgq-subprocess-node-heading .sgq-process-status{background:#e5f5e9;color:#185f35}
+.sgq-operational-shell .sgq-process-rejected>.sgq-process-node-heading .sgq-process-status,.sgq-operational-shell .sgq-process-rejected>.sgq-subprocess-node-heading .sgq-process-status{background:#fce8eb;color:#922431}
+.sgq-operational-shell .sgq-process-children{padding:14px;gap:14px;background:#eff3f7;border-top:1px solid #b9c7d4}
+.sgq-operational-shell .sgq-subprocess-node-heading{padding:16px;gap:13px}
+.sgq-operational-shell .sgq-subprocess-node-name>strong{font-size:18px}
+.sgq-operational-shell .sgq-subprocess-product{background:#fff;border:1px solid #c9d5df;padding:9px}
+.sgq-operational-shell :is(.sgq-subprocess-product>b,.sgq-subprocess-product>span,.sgq-subprocess-invoice,.sgq-kit-type){font-size:16px}
+.sgq-operational-shell .sgq-entry-arrival{display:block;margin-top:4px;color:#526374;font-size:14px!important}
+.sgq-operational-shell .sgq-subprocess-inspection{padding:13px 16px;gap:12px;flex-wrap:wrap;background:#f8fafc;border-top:1px solid #cbd5df}
+.sgq-operational-shell .sgq-entry-actions{display:flex;gap:8px;flex-wrap:wrap}
+.sgq-operational-shell :is(.sgq-entry-actions button,.sgq-process-node-actions button,.sgq-subprocess-inspection button){font-size:16px;min-height:46px;padding:10px 13px;white-space:normal}
+.sgq-operational-shell .sgq-subprocess-inspection .sgq-open-entry,.sgq-operational-shell .sgq-process-node-actions .sgq-edit-process-button{background:#215b9c;color:#fff;border-color:#215b9c}
+.sgq-operational-shell .modal-backdrop:not(.stock-drawer-backdrop){z-index:1000!important;inset:0!important}
+.sgq-operational-shell .modal-backdrop>.sample-detail.sgq-process-edit-dialog{width:min(620px,100%);max-height:90dvh;padding:24px;overflow-y:auto}
+.sgq-operational-shell .sgq-process-edit-dialog h2,.sgq-operational-shell .inspection-edit-modal h2{font-size:24px}
+.sgq-operational-shell .sgq-process-edit-dialog p{font-size:16px;line-height:1.5}
+@media(max-width:850px){.sgq-operational-shell[data-sgq-screen] .sgq-side-nav>button{font-size:16px}.sgq-operational-shell[data-sgq-screen] .sgq-topbar-context strong{font-size:18px}.sgq-operational-shell .sgq-process-node-heading{padding:14px}.sgq-operational-shell .sgq-entry-actions{width:100%}.sgq-operational-shell .sgq-entry-actions button{flex:1 1 auto}}
