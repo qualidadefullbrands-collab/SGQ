@@ -18,7 +18,7 @@ test('existing subprocess identities use separate FST and entry labels and show 
  assert.match(processes,/product\.sku/)
  assert.match(processes,/product\.descricao/)
  assert.match(processesCss,/\.sgq-subprocess-product\{display:inline-flex/)
- assert.match(processes,/> Editar FST</)
+ assert.match(processes,/> Editar processo</)
  assert.match(processes,/sgq-entry-arrival/)
  assert.match(processes,/sgq-process-/)
  assert.doesNotMatch(processes,/> Adicionar entrada A</)
