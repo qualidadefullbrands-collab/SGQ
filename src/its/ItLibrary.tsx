@@ -95,7 +95,7 @@ export default function ItLibrary({ versions, canManage, busyId, onStructure, on
       <header className="sgq-it-library-toolbar">
         <div>
           <h2>Instruções técnicas</h2>
-          <p>Encontre a versão correta e acompanhe a estruturação do documento.</p>
+          
         </div>
         <label className="sgq-it-library-search">
           <span>Buscar instrução técnica</span>
@@ -125,7 +125,7 @@ export default function ItLibrary({ versions, canManage, busyId, onStructure, on
         <div className="sgq-it-library-empty">
           <FileSearch size={27} aria-hidden="true" />
           <strong>Nenhuma versão corresponde aos filtros.</strong>
-          <p>Altere o termo de busca ou o status da versão.</p>
+          
           <button type="button" className="secondary" onClick={() => { setQuery(''); setStatus('todas') }}>
             Limpar filtros
           </button>
@@ -166,7 +166,7 @@ export default function ItLibrary({ versions, canManage, busyId, onStructure, on
                       <FileSearch size={16} aria-hidden="true" /> Revisar estrutura
                     </button>
                   )}
-                  {!canStructure && !canReview && <small>Sem ações disponíveis para a estrutura atual</small>}
+                  {!canStructure && !canReview && <small>Sem ações disponíveis</small>}
                 </div>
               </article>
             )
