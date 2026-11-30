@@ -77,7 +77,7 @@ function normalized(value:unknown){
 function formatQuantity(value:number){
   return Math.max(0,Math.floor(Number(value)||0)).toLocaleString('pt-BR')
 }
-function InspectionMenu({inspection,process,canDelete,deletingProcessId,onReuseProcess,onEditProcess,onDeleteProcess,onDeleteInspection}:{
+function InspectionMenu({inspection,process,canDelete,deletingProcessId,onReuseProcess,onEditProcess,onDeleteProcess,onDeleteInspection,moveAction}:{
   inspection:Inspection
   process:Process|undefined
   canDelete:boolean
@@ -86,12 +86,14 @@ function InspectionMenu({inspection,process,canDelete,deletingProcessId,onReuseP
   onEditProcess:(id:string)=>void
   onDeleteProcess:(id:string)=>void
   onDeleteInspection:(id:string)=>void
+  moveAction?:{label:string;disabled:boolean;run:()=>void}
 }){
-  if(!process&&!canDelete)return null
+  if(!process&&!canDelete&&!moveAction)return null
   const fst=process?.codigo||inspection.grupos_inspecao?.processos?.codigo||''
   return <details className="sgq-kanban-actions">
     <summary title="Ações da inspeção" aria-label={'Ações de '+fst}><MoreHorizontal size={18}/></summary>
     <div className="sgq-kanban-actions-menu">
+      {moveAction&&<button type="button" disabled={moveAction.disabled} onClick={moveAction.run}><Play size={16}/> {moveAction.label}</button>
       {process&&<button type="button" onClick={()=>onReuseProcess(process.id)}><Copy size={15}/> Nova entrada</button>}
       {process&&<button type="button" onClick={()=>onEditProcess(process.id)}><Edit3 size={15}/> Editar processo</button>}
       {canDelete&&<button type="button" className="danger-item" onClick={()=>onDeleteInspection(inspection.id)}><Trash2 size={15}/> Excluir inspeção</button>}
@@ -149,7 +151,7 @@ export default function InspectionsKanban({
         ...products.flatMap(x=>[x.sku,x.descricao])
       ].join(' ')).includes(search)
     })
-  },[inspections,processById,linkedItemsByGroup,search])
+  },[inspections,processById,linkedItemsByGroup,search,formatFst])
   const columnsToShow=useMemo(()=>columns.map(c=>({...c,items:visible.filter(i=>i.status===c.status)}))
     .concat(visible.some(i=>!columns.some(c=>c.status===i.status))?[{
       status:'other',label:'Outras',tone:'other',items:visible.filter(i=>!columns.some(c=>c.status===i.status))
@@ -195,7 +197,7 @@ export default function InspectionsKanban({
   }
   const searchInput=<label className="sgq-kanban-search">
     <Search size={17}/>
-    <input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar FST, cliente, SKU ou NF" aria-label="Buscar FST, cliente, SKU ou nota fiscal"/>
+    <input value={query} onChange={e=>{setQuery(e.target.value);if(e.target.value.trim())setWorkFilter('todas')}} placeholder="Buscar FST, cliente, SKU ou NF" aria-label="Buscar FST, cliente, SKU ou nota fiscal"/>
     {query&&<button type="button" onClick={()=>setQuery('')} aria-label="Limpar busca">×</button>}
   </label>
   return <section className={'workspace sgq-kanban-page '+(mode==='panel'?'sgq-kanban-embedded':'')} aria-label="Inspeções">
@@ -317,13 +319,13 @@ export default function InspectionsKanban({
                 </details>}
               </div>
               <div className="sgq-queue-status">
-                <span className={'sgq-queue-status-label '+(done?'is-done':active?'is-active':'is-pending')}>{result|| (done?'Concluída':active?'Em andamento':item.status==='aberta'?'A iniciar':item.status)}</span>
+                <span className={'sgq-queue-status-label '+(done?(item.resultado==='reprovado'?'is-done is-rejected':'is-done'):active?'is-active':'is-pending')}>{result|| (done?'Concluída':active?'Em andamento':item.status==='aberta'?'A iniciar':item.status)}</span>
                 {(active||done)&&target>0&&<div className="sgq-queue-progress"><span>{formatQuantity(inspected)} / {formatQuantity(target)}</span><div className="sgq-kanban-progress-track" role="progressbar" aria-label={'Amostragem '+processCode+'-'+entryCode} aria-valuenow={Math.round(percent)} aria-valuemin={0} aria-valuemax={100}><span style={{width:percent+'%'}}/></div></div>}
               </div>
               <div className="sgq-queue-actions">
                 <button className="sgq-kanban-open" type="button" onClick={()=>onOpen(item.id)}>{active?'Continuar':done?'Ver':'Abrir'} <ChevronRight size={18}/></button>
-                {canMove&&onMove&&(active||item.status==='aberta')&&<button className="sgq-kanban-move" type="button" disabled={!!movingInspectionId} onClick={()=>moveCard(item.id,active?'aberta':'em_andamento')}>{active?'Voltar à fila':'Iniciar'}</button>}
                 <InspectionMenu inspection={item} process={process} canDelete={canDelete} deletingProcessId={deletingProcessId}
+                  moveAction={canMove&&onMove&&(active||item.status==='aberta')?{label:active?'Voltar para não iniciada':'Iniciar inspeção',disabled:!!movingInspectionId,run:()=>moveCard(item.id,active?'aberta':'em_andamento')}:undefined}
                   onReuseProcess={onReuseProcess} onEditProcess={onEditProcess} onDeleteProcess={onDeleteProcess} onDeleteInspection={onDeleteInspection}/>
               </div>
             </article>
