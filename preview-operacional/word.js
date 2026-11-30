@@ -161,7 +161,7 @@ export function editTemplateText(model,area,index,value){
  const a=model.areas,field=a[area]?.[index];if(!field)fail('Campo não localizado.');
  if(area==='registration'){
   if(!value.trim())fail('O requisito não pode ficar vazio.');
-  for(const r of model.records){r.checks[index].label=value;set(r.refs.check,index+2,1,value);r.results[index]='';r.decision='';r.signatures={};}
+  for(const r of model.records){r.checks[index].label=value;r.checks[index].original='';set(r.refs.check,index+2,1,value);r.results[index]='';r.decision='';r.signatures={};}
  }else{setText(field.node,value);field.text=value;if(field.part)field.part.dirty=true;for(const r of model.records){r.decision='';r.signatures={};}}
 }
 function newMember(archive,name,bytes){

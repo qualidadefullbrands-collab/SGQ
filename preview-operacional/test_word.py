@@ -62,6 +62,34 @@ def main():
         assert page.get_by_role("button",name="Gerar Word (.docx)").is_enabled(), page.locator("main").inner_text()
         with page.expect_download() as event:page.get_by_role("button",name="Gerar Word (.docx)").click()
         out=p/"gerado.docx";event.value.save_as(out)
+        page.get_by_role("button",name="Cadastro da IT").click()
+        page.get_by_role("button",name="Cabeçalho e rodapé").click()
+        assert page.locator('textarea[data-template-index]').count()>=2
+        page.get_by_role("button",name="Caderno (1 a 9)").click()
+        assert page.locator('textarea[data-template-index]').count()>=1
+        page.get_by_role("button",name="Registro de inspeção",exact=True).click()
+        assert page.locator('textarea[data-template-index]').count()==2
+        page.get_by_role("button",name="Laudo",exact=True).click()
+        for role in ["inspector","rt"]:
+            page.locator('[data-signature-file="'+role+'"]').set_input_files({"name":"signature.png","mimeType":"image/png","buffer":PNG})
+            page.get_by_text("Imagem carregada",exact=True).last.wait_for()
+            page.locator('[data-sign="0|'+role+'"]').click()
+        assert page.get_by_role("button",name="Remover assinatura: Inspecionado por").count()==1
+        assert page.get_by_role("button",name="Remover assinatura: Responsável técnico").count()==1
+        signed=p/"assinado.docx"
+        with page.expect_download() as event:page.get_by_role("button",name="Gerar Word (.docx)").click()
+        event.value.save_as(signed)
+        sd=Document(signed)
+        st=[x for x in sd.tables if x.cell(0,0).text=="RESULTADO DA INSPEÇÃO"]
+        assert len(st[0].cell(2,1)._tc.xpath(".//w:drawing"))==1
+        assert len(st[0].cell(3,1)._tc.xpath(".//w:drawing"))==1
+        assert not st[1].cell(2,1)._tc.xpath(".//w:drawing")
+        with zipfile.ZipFile(signed) as z:assert z.testzip() is None
+        page.get_by_role("button",name="Inspeção",exact=True).click()
+        page.get_by_role("button",name="QA01 item 1 NC",exact=True).click()
+        page.get_by_role("button",name="Laudo",exact=True).click()
+        assert not page.get_by_role("button",name="Gerar Word (.docx)").is_enabled()
+        assert page.get_by_role("button",name="Remover assinatura: Inspecionado por").count()==0
         browser.close()
         assert not errors,errors
       with zipfile.ZipFile(source) as a,zipfile.ZipFile(out) as b:
