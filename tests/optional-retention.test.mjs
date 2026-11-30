@@ -16,7 +16,7 @@ test('inspection completion does not require or prompt for retention',()=>{
   assert.match(app,/<InspectionJourney\b/)
   assert.match(journey,/\{ id: 'retencao', title: 'Retenção', done: retentionDone, optional: true \}/)
   assert.match(app,/Pular retenção e voltar aos processos/)
-  assert.match(app,/Esta etapa não é obrigatória/)
+  assert.match(app,/Opcional\. Você pode registrar amostras depois/)
 })
 
 test('retention is opt-in for new products and preserves existing stock records',()=>{
