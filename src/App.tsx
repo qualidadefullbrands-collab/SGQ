@@ -23,6 +23,8 @@ const EquipmentPage=lazy(()=>import('./equipamentos/EquipmentPage'))
 const RECOVERY_REDIRECT_URL = 'https://app-sgq.onrender.com/?auth=recovery'
 const ItEditorDemo=lazy(()=>import('./its/ItEditorDemo'))
 const OfficialWordWorkspace=lazy(()=>import('./its/OfficialWordWorkspace'))
+const SkuReclassification=lazy(()=>import('./components/SkuReclassification'))
+const RETENTION_ENABLED=false
 const ItLibrary=lazy(()=>import('./its/ItLibrary'))
 const MobileFotos=lazy(()=>import('./mobile/MobileFotos'))
 const InsightsPage=lazy(()=>import('./insights/InsightsPage'))
@@ -634,6 +636,7 @@ export default function App() {
   const [editFeedback,setEditFeedback]=useState('')
   const editLastSavedFingerprint=useRef<string|null>(null)
   const editMetadataBaseline=useRef<string|null>(null)
+  const editOriginalIt=useRef<string|null>(null)
   const [itSuggestBusy,setItSuggestBusy]=useState(false)
   const [itSuggestionNote,setItSuggestionNote]=useState('')
   const lastItSuggested=useRef('')
@@ -772,6 +775,7 @@ export default function App() {
   const [offlineReviewItems,setOfflineReviewItems]=useState<OfflineOperation[]>([])
   const editingBaseline=useRef<string|null>(null)
   const [editingProcess, setEditingProcess] = useState<ProcessRow | null>(null)
+  const [reclassifyingId,setReclassifyingId]=useState<string|null>(null)
   const [processEditSaving,setProcessEditSaving]=useState(false)
   const [focusedProcessId,setFocusedProcessId] = useState<string|null>(null)
   const [deletingProcessId,setDeletingProcessId]=useState<string|null>(null)
@@ -1773,17 +1777,20 @@ export default function App() {
   }
 
   async function editInspectionFull(id:string){
+    if(!canWrite)return
     setError('')
+    setMessage('Carregando dados da entrada…')
     const res=await apiGet<any>('/api/inspecoes/'+id+'/resumo')
     let source=res.data
     if(res.error||!source?.inspecao){
       source=await readOfflineDraft<any>(userId||'','full:detail:'+id).catch(()=>null)
-      if(!source?.inspecao){setPopupMessage(res.error?.message||'Inspeção indisponível offline.');return}
+      if(!source?.inspecao){setMessage('');setPopupMessage(res.error?.message||'Inspeção indisponível offline.');return}
     }else void saveOfflineDraft(userId||'','full:detail:'+id,source).catch(()=>undefined)
     editingBaseline.current=offlineInspectionVersion(source)
     setInheritedReference(null)
     setIsComponentSet(source.inspecao?.grupos_inspecao?.tipo==='kit_componentes')
     const data={...source.inspecao,items:source.items??[]}
+    editOriginalIt.current=data.it_versao_id??null
     const process=data.grupos_inspecao?.processos??{}
     const items=(data.items??[]).map((link:any)=>{
       const x=link.processo_itens
@@ -1812,6 +1819,7 @@ export default function App() {
     setMessage('')
   }
   function editProcessFull(p:ProcessRow){
+    if(!canWrite)return
     // Dados comuns pertencem ao processo, não à inspeção pendente nem à NF de A/B.
     setError('')
     setEditingProcess({...p,nota_fiscal:null})
@@ -2396,7 +2404,8 @@ export default function App() {
   }
 
   function startEditingInspectionData() {
-    if (!detail) return
+    if (!detail||!canWrite) return
+    editOriginalIt.current=detail.it_versao_id??null
     if(detail.status==='concluida'&&!navigator.onLine){
       setError('Conecte-se para editar a inspeção concluída com registro de auditoria.')
       return
@@ -2450,7 +2459,7 @@ export default function App() {
         setError('Confira os valores numéricos antes de salvar.');return
       }
       const changingIt=!!editingInspectionData.itVersionId &&
-        editingInspectionData.itVersionId!==detail?.it_versao_id
+        editingInspectionData.itVersionId!==editOriginalIt.current
       if(changingIt){
         if(!navigator.onLine){
           setError('Trocar a IT exige conexão para reiniciar a inspeção com segurança.')
@@ -3332,7 +3341,7 @@ export default function App() {
     const pendencias:string[]=finished.data?.pendencias ?? []
     setMessage(pendencias.length
       ? 'Resultado revisado com pendências registradas.'
-      : retifying?'Resultado retificado e revalidado.':'Inspeção finalizada. A retenção de amostras é opcional.')
+      : retifying?'Resultado retificado e revalidado.':(RETENTION_ENABLED?'Inspeção finalizada. A retenção de amostras é opcional.':'Inspeção finalizada.'))
     setAllowDimensionalRectification(false)
     void refreshLists()
     await openInspection(selectedInspectionId)
@@ -3890,6 +3899,8 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
       {tab==='inspecoes' && initialListsState==='ready' && <>
         <InspectionsKanban
         focusProcessId={focusedProcessId}
+        onEditInspection={id=>void editInspectionFull(id)}
+        onReclassify={id=>{setError('');setReclassifyingId(id)}}
         externalQuery={dashboardSearch}
         itemLinksLoading={itemLinksLoading}
         inspections={inspections}
@@ -4262,6 +4273,7 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
             testsDone={testsDone}
             photoCount={detail.photos?.length ?? 0}
             retentionDone={detail.retencao_decisao != null}
+            showRetention={RETENTION_ENABLED}
           />
           {detail.status==='aberta' && activeStage!=='dados' && activeStage!=='fotos' && (
             <div className="inspection-not-started-hint">Esta inspeção ainda não foi iniciada. Revise os dados, selecione uma IT e clique em <strong>Iniciar inspeção</strong> antes de registrar verificações.</div>
@@ -4663,7 +4675,7 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
             </section>
           )}
 
-          {detail.status!=='concluida' && activeStage==='retencao' && detail.status!=='aberta' && (
+          {RETENTION_ENABLED && detail.status!=='concluida' && activeStage==='retencao' && detail.status!=='aberta' && (
             <section className="panel section-card inspection-stage">
               <h2>Retenção de amostras</h2>
               <p>A retenção é opcional e pode ser registrada depois da conclusão, sem bloquear o laudo.</p>
@@ -4674,10 +4686,10 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
             <section className="panel section-card inspection-stage">
               <div className="section-title"><h2>Resultado final</h2><span className={'result-badge '+detail.resultado}>{statusLabel(detail.resultado)}</span></div>
               <p>{detail.observacoes || 'Nenhuma observação final registrada.'}</p>
-              <button className="secondary" type="button" onClick={()=>selectInspectionStage('retencao')}>Ver retenção opcional</button>
+              {RETENTION_ENABLED&&<button className="secondary" type="button" onClick={()=>selectInspectionStage('retencao')}>Ver retenção opcional</button>}
             </section>
           )}
-          {detail.status==='concluida' && (
+          {RETENTION_ENABLED && detail.status==='concluida' && (
             <section className={'panel section-card retention-panel inspection-stage'+(activeStage==='retencao'?'':' inspection-stage-hidden')}>
               {detailStageLoading==='retencao'&&<div className="stage-data-loading">Carregando retenções…</div>}
               <div className="section-title">
@@ -5156,12 +5168,14 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
           </article>
         </div>
       )}
+      {reclassifyingId&&canWrite&&<Suspense fallback={<div className="modal-backdrop"><div className="sample-detail">Carregando classificação…</div></div>}><SkuReclassification inspectionId={reclassifyingId} versions={itVersions} onClose={()=>setReclassifyingId(null)} onApplied={()=>{setReclassifyingId(null);setDetail(null);setSelectedInspectionId(null);setTab('inspecoes');setMessage('Classificação corrigida. Confira as entradas.');void refreshLists();void loadInspectionItems(true)}}/></Suspense>}
       {editingProcess && (
         <div className="modal-backdrop">
-          <form className="sample-detail" onSubmit={saveProcessEdit} onClick={(e)=>e.stopPropagation()}>
+          <form className="sample-detail sgq-process-edit-dialog" onSubmit={saveProcessEdit} onClick={(e)=>e.stopPropagation()}>
             <button className="close" type="button" onClick={()=>setEditingProcess(null)}>×</button>
             <span className="eyebrow">EDITAR PROCESSO</span>
-            <h2>{formatFst(editingProcess.codigo)}</h2>
+            <h2>Editar {formatFst(editingProcess.codigo)}</h2>
+            <p>Dados comuns do FST. Para NF, SKU e classificação, edite a entrada correspondente.</p>
             <div className="form-grid one">
               <label>Cliente<input value={editingProcess.cliente ?? ''} onChange={(e)=>setEditingProcess({...editingProcess,cliente:e.target.value})}/></label>
               <label>IT utilizada no FST
