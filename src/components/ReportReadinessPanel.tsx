@@ -49,7 +49,7 @@ export default function ReportReadinessPanel({
                 : 'Ainda não verificado'}</strong>
           <p>{state === 'pronto' ? 'A geração também é validada pelo servidor.'
             : state === 'pendencias' ? 'Confira os itens abaixo.'
-              : state === 'erro' ? 'Tente verificar novamente.'
+              : state === 'erro' ? 'Falha na consulta; não significa inspeção incompleta.'
                 : 'Verificação opcional antes de gerar o Word.'}</p>
         </div>
       </div>
