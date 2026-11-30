@@ -116,7 +116,7 @@ export async function readDocument(file){
   const photos=photoTables.filter(t=>norm(val(t,0,0)).startsWith('fotos da inspecao'))
   const photoCount=photos.reduce((sum,t)=>sum+t.getElementsByTagNameNS(DRAW,'blip').length,0)
   const ref=val(e,2,3)
-  records.push({id:records.length,ref,sku:val(e,1,3),name:val(e,1,1),client:val(e,2,1),nf:val(e,3,1),lot:val(e,3,3),material:val(e,4,1),capacity:val(e,4,3),origin:val(e,5,1),transport:val(e,5,3),qty:int(val(e,6,1)),pack:val(e,6,3),boxes:int(val(e,7,1)),arrival:val(e,7,3),date:val(e,8,1),level:val(sampling,1,1),ranges:rows(ranges).slice(1).map(r=>r.map(txt)),boxRanges:rows(boxes)[0].slice(1).map(txt),boxValues:rows(boxes)[1].slice(1).map(txt),checks,results:checks.map(()=>''),inspector:val(result,2,1),rt:val(result,3,1),retention:null,na:'',extra:'',decision:'',photoCount,original:{...original,decision:/\(\s*X\s*\)\s*APROVADO/i.test(decision)?'aprovado':/\(\s*X\s*\)\s*REPROVADO/i.test(decision)?'reprovado':'',note},refs:{ident:e,sampling,check,result,title,photos}})
+  records.push({id:records.length,ref,sku:val(e,1,3),name:val(e,1,1),client:val(e,2,1),nf:val(e,3,1),lot:val(e,3,3),material:val(e,4,1),capacity:val(e,4,3),origin:val(e,5,1),transport:val(e,5,3),qty:int(val(e,6,1)),pack:val(e,6,3),boxes:int(val(e,7,1)),arrival:val(e,7,3),date:val(e,8,1),level:val(sampling,1,1),ranges:rows(ranges).slice(1).map(r=>r.map(txt)),boxRanges:rows(boxes)[0].slice(1).map(txt),boxValues:rows(boxes)[1].slice(1).map(txt),checks,results:checks.map(()=>''),inspector:val(result,2,1),rt:val(result,3,1),retention:null,na:'',extra:'',decision:'',photoCount,original:{...original,decisionText:decision,decision:/\(\s*X\s*\)\s*APROVADO/i.test(decision)?'aprovado':/\(\s*X\s*\)\s*REPROVADO/i.test(decision)?'reprovado':'',note},refs:{ident:e,sampling,check,result,title,photos}})
  }
  if(!records.length)fail('Nenhum registro de inspeção encontrado no Word.')
  if(records.length>20)fail('Limite de 20 registros neste teste.')
@@ -214,7 +214,7 @@ export async function generate(model){
   set(ident,4,1,r.material);set(ident,4,3,r.capacity);set(ident,5,1,r.origin);set(ident,5,3,r.transport);set(ident,6,1,fmt(r.qty)+' un.');set(ident,6,3,r.pack);set(ident,7,1,fmt(r.boxes));set(ident,7,3,r.arrival);set(ident,8,1,r.date)
   set(sampling,1,1,r.level);set(sampling,2,1,fmt(p.sample)+' unidades');set(sampling,2,3,p.boxes+' caixas')
   r.results.forEach((x,i)=>['C','NC','NA'].forEach((key,j)=>set(check,i+2,j+3,x===key?'X':'')))
-  if(r.decision!==r.original.decision)set(result,1,1,(r.decision==='aprovado'?'( X ) APROVADO          (   ) REPROVADO':'(   ) APROVADO          ( X ) REPROVADO'))
+  set(result,1,1,r.decision===r.original.decision?r.original.decisionText:(r.decision==='aprovado'?'( X ) APROVADO          (   ) REPROVADO':'(   ) APROVADO          ( X ) REPROVADO'))
   set(result,2,1,r.inspector);set(result,2,3,r.date);set(result,3,1,r.rt);set(result,4,1,observation(r))
  }
  const copy=new Map(model.archive);
