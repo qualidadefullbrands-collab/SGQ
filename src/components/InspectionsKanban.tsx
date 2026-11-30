@@ -267,7 +267,7 @@ export default function InspectionsKanban({
                         :<span>{itemLinksLoading?'Carregando SKUs…':'SKUs não vinculados'}</span>}
                     </div>
                   </div>
-                  <span className="sgq-subprocess-invoice">{sub.invoice?'NF '+sub.invoice:'NF não informada'}{sub.arrival&&<small className="sgq-entry-arrival">Chegada: {formatArrival(sub.arrival)}</small>}</span>
+                  <span className="sgq-subprocess-invoice">{sub.invoice?'NF '+sub.invoice:'NF não informada'}{sub.arrival&&<small className="sgq-entry-arrival">Chegada ao CD: {formatArrival(sub.arrival)}</small>}</span>
                   <span className={'sgq-kit-type '+(isKit?'is-kit':needsReview?'needs-review':'')}>{needsReview?<><AlertTriangle size={13}/> Revisar SKUs</>:isKit?<><Package size={13}/> Kit</>:<><Package size={13}/> Independente</>}</span>
                   <span className={'sgq-process-status '+(done?'is-complete':'')}>{rejected?'Reprovada':approved?'Aprovada':done?'Concluída':started?'Em andamento':'Não iniciada'}</span>
                 </div>
