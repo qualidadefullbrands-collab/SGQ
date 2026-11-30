@@ -93,7 +93,7 @@ function InspectionMenu({inspection,process,canDelete,deletingProcessId,onReuseP
   return <details className="sgq-kanban-actions">
     <summary title="Ações da inspeção" aria-label={'Ações de '+fst}><MoreHorizontal size={18}/></summary>
     <div className="sgq-kanban-actions-menu">
-      {moveAction&&<button type="button" disabled={moveAction.disabled} onClick={moveAction.run}><Play size={16}/> {moveAction.label}</button>
+      {moveAction&&<button type="button" disabled={moveAction.disabled} onClick={moveAction.run}><Play size={16}/> {moveAction.label}</button>}
       {process&&<button type="button" onClick={()=>onReuseProcess(process.id)}><Copy size={15}/> Nova entrada</button>}
       {process&&<button type="button" onClick={()=>onEditProcess(process.id)}><Edit3 size={15}/> Editar processo</button>}
       {canDelete&&<button type="button" className="danger-item" onClick={()=>onDeleteInspection(inspection.id)}><Trash2 size={15}/> Excluir inspeção</button>}
