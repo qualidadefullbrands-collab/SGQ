@@ -89,7 +89,7 @@ export default function InspectionJourney({
         </dl>
         <div className="sgq-journey-progress-group">
           <div className="sgq-journey-progress-title">
-            <span>Etapas técnicas concluídas</span>
+            <span>Etapas técnicas</span>
             <strong>{technicalCompleted} de 4</strong>
           </div>
           <div className="sgq-journey-progress-track" role="progressbar"
@@ -97,7 +97,7 @@ export default function InspectionJourney({
             aria-valuemin={0} aria-valuemax={4} aria-valuenow={technicalCompleted}>
             <span style={{ width: (technicalCompleted / 4 * 100) + '%' }} />
           </div>
-          <small>Progresso das etapas técnicas; fotos e retenção têm acompanhamento próprio.</small>
+          
         </div>
       </section>
 
