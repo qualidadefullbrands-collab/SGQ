@@ -181,13 +181,15 @@ export default function InspectionsKanban({
         ...(linkedItemsByGroup.get(sub.key)||[]).flatMap(x=>[x.sku,x.descricao])
       ])
     ].join(' '))
-    return {process,subprocesses,searchable,inspectionCount:own.length,
+    const arrivals=subprocesses.map(sub=>sub.arrival).filter((date):date is string=>!!date).sort()
+    const arrival=arrivals[0]??process.chegada_cd??null
+    return {process,subprocesses,searchable,inspectionCount:own.length,arrival,arrivalCount:new Set(arrivals).size,
       allCompleted:own.length>0&&own.every(item=>item.status==='concluida'),
       rejected:own.some(item=>item.status==='concluida'&&item.resultado==='reprovado'),
       approved:own.length>0&&own.every(item=>item.status==='concluida'&&item.resultado==='aprovado'),
       anyStarted:own.some(item=>item.status==='em_andamento')}
   }).filter(entry=>!search||entry.searchable.includes(search))
-    .sort((a,b)=>Number(b.process.id===focusProcessId)-Number(a.process.id===focusProcessId)),
+    .sort((a,b)=>Number(a.allCompleted)-Number(b.allCompleted)||Number(b.process.id===focusProcessId)-Number(a.process.id===focusProcessId)||(a.arrival||'9999-99-99').localeCompare(b.arrival||'9999-99-99')),
   [inspectionsByProcess,processes,search,focusProcessId,linkedItemsByGroup,formatFst])
   const activeProcessIds=useMemo(()=>new Set(inspections.map(i=>i.grupos_inspecao?.processo_id).filter(Boolean)),[inspections])
   const emptyProcesses=processes.filter(p=>!activeProcessIds.has(p.id)&&
@@ -237,9 +239,10 @@ export default function InspectionsKanban({
                 <span className="sgq-process-identity-head"><strong>{processLabel}</strong>
                   </span>
                 <span>{process.cliente||'Cliente não informado'}</span>
+                <small className="sgq-process-date">{entry.arrivalCount>1?'Primeira chegada':'Chegada ao CD'}: {formatArrival(entry.arrival)}</small>
               </span>
             </button>
-            <div className="sgq-process-node-summary"><span>{entry.subprocesses.length} entrada(s)</span><span className={'sgq-process-status '+(entry.allCompleted?'is-complete':'')}>{progressLabel}</span></div>
+            <div className="sgq-process-node-summary"><span>{entry.subprocesses.length} entrada(s)</span><span className={'sgq-process-status '+(entry.allCompleted?'is-complete':'')}>{entry.allCompleted?progressLabel:entry.anyStarted?'Em andamento':'Pendente'}</span></div>
             <div className="sgq-process-node-actions">
               {canMove&&<><button type="button" onClick={()=>onReuseProcess(process.id)}><Plus size={18}/> Nova entrada</button>
               <button type="button" className="sgq-edit-process-button" onClick={()=>onEditProcess(process.id)}><Edit3 size={18}/> Editar processo</button></>}
