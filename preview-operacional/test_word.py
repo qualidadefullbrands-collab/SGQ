@@ -1,10 +1,12 @@
-import base64, io, os, pathlib, subprocess, tempfile, time, zipfile
+import base64, io, os, pathlib, subprocess, tempfile, time, zipfile, struct, zlib
 from docx import Document
 from docx.oxml.ns import qn
 from docx.shared import Inches
 from playwright.sync_api import sync_playwright
 ROOT=pathlib.Path(__file__).resolve().parents[1]
-PNG=base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jg1sAAAAASUVORK5CYII=")
+def png_chunk(kind,data):
+    return struct.pack(">I",len(data))+kind+data+struct.pack(">I",zlib.crc32(kind+data)&0xffffffff)
+PNG=b"\x89PNG\r\n\x1a\n"+png_chunk(b"IHDR",struct.pack(">IIBBBBB",80,25,8,2,0,0,0))+png_chunk(b"IDAT",zlib.compress((b"\x00"+b"\x14\x35\x6b"*80)*25))+png_chunk(b"IEND",b"")
 def table(doc,values):
     t=doc.add_table(rows=len(values),cols=max(map(len,values)))
     for i,row in enumerate(values):
@@ -72,7 +74,7 @@ def main():
         page.get_by_role("button",name="Laudo",exact=True).click()
         for role in ["inspector","rt"]:
             page.locator('[data-signature-file="'+role+'"]').set_input_files({"name":"signature.png","mimeType":"image/png","buffer":PNG})
-            page.get_by_text("Imagem carregada",exact=True).last.wait_for()
+            page.locator('label:has([data-signature-file="'+role+'"]) span').get_by_text("Imagem carregada",exact=True).wait_for(timeout=10000)
             page.locator('[data-sign="0|'+role+'"]').click()
         assert page.get_by_role("button",name="Remover assinatura: Inspecionado por").count()==1
         assert page.get_by_role("button",name="Remover assinatura: Responsável técnico").count()==1
@@ -90,6 +92,33 @@ def main():
         page.get_by_role("button",name="Laudo",exact=True).click()
         assert not page.get_by_role("button",name="Gerar Word (.docx)").is_enabled()
         assert page.get_by_role("button",name="Remover assinatura: Inspecionado por").count()==0
+        page.get_by_role("button",name="Outro documento").click()
+        page.get_by_role("button",name="Cadastrar IT manualmente").click()
+        for key,value in {"code":"IT-QA","title":"Modelo manual","version":"1","effective":"30/11/2026","author":"QA","approver":"RT","footer":"Documento teste"}.items():
+            page.locator('[data-manual="'+key+'"]').fill(value)
+        page.get_by_role("button",name="Caderno (1 a 9)").click()
+        page.locator('[data-manual="book"]').fill("1. OBJETIVO:\nInspecionar.\n9. ANEXOS:\nRegistro de Inspeção")
+        page.get_by_role("button",name="Registro de inspeção",exact=True).click()
+        for key,value in {"checklist":"Integridade | Visual","ranges":"501 – 1.200 | 32 | 2/3","boxPlan":"7 – 12 | 4","level":"Nível I"}.items():
+            page.locator('[data-manual="'+key+'"]').fill(value)
+        page.get_by_text("Dados do primeiro registro de teste",exact=True).click()
+        for key,value in {"sku":"QA-M","product":"Manual","client":"QA","ref":"FSTQA-A","nf":"NF1","lot":"L1","qty":"1000","pack":"100","receivedBoxes":"10","arrival":"30/11/2026","date":"30/11/2026"}.items():
+            page.locator('[data-manual="'+key+'"]').fill(value)
+        page.get_by_role("button",name="Criar modelo de teste").click()
+        page.get_by_role("heading",name="Conferir os produtos").wait_for(timeout=10000)
+        page.get_by_role("button",name="Iniciar inspeção").click()
+        page.get_by_role("button",name="QA-M item 1 C",exact=True).click()
+        page.locator('input[data-field="retention"][data-id="0"]').fill("0")
+        page.get_by_text("Responsáveis",exact=True).click()
+        page.locator('input[data-field="inspector"]').fill("QA")
+        page.locator('input[data-field="rt"]').fill("RT QA")
+        page.locator('select[data-field="decision"]').select_option("aprovado")
+        page.get_by_role("button",name="Conferir laudo").click()
+        with page.expect_download() as event:page.get_by_role("button",name="Gerar Word (.docx)").click()
+        manual=p/"manual.docx";event.value.save_as(manual)
+        md=Document(manual)
+        assert "Inspecionar." in [x.text for x in md.paragraphs]
+        assert len(md.tables)==6
         browser.close()
         assert not errors,errors
       with zipfile.ZipFile(source) as a,zipfile.ZipFile(out) as b:
