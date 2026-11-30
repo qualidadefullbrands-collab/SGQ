@@ -17,9 +17,9 @@ const suggestion=read('supabase/functions/sgq-it-sugerir/index.ts')
 
 test('FST process tree displays arrival, child SKU and description with local search',()=>{
  assert.doesNotMatch(board,/Laudo único disponível ao abrir uma inspeção concluída/)
- assert.match(board,/Editar FST/)
- assert.match(board,/Editar entrada/)
- assert.match(board,/Alterar classificação/)
+ assert.match(board,/Editar processo/)
+ assert.match(app,/function changeEditClassification/)
+ assert.match(app,/sgq-edit-entry-picker/)
  assert.match(board,/className="sgq-kanban-search"/)
  assert.match(board,/Buscar FST, cliente, SKU ou NF/)
  assert.doesNotMatch(app,/id="sgq-global-search"/)
