@@ -112,7 +112,7 @@ export default function InspectionsKanban({
   const [expandedProcessId,setExpandedProcessId]=useState<string|null>(null)
   const [shownByLane,setShownByLane]=useState<Record<string,number>>({})
   const [workFilter,setWorkFilter]=useState<'pendentes'|'em_andamento'|'aberta'|'concluida'|'todas'>('pendentes')
-  const isPage=mode==='page'
+  const isPage=Boolean(mode==='page')
   const pageSize=mode==='panel'?8:24
   const effectiveQuery=workspaceQuery(mode,query,externalQuery)
   const search=normalized(effectiveQuery)
