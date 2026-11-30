@@ -4234,7 +4234,7 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
 
           {detail.status==='concluida' && allowDimensionalRectification && <div className="alert">Modo de retificação: as alterações são auditadas e entram no próximo laudo gerado.</div>}
           {detail.status==='concluida' && (
-            <details className="sgq-report-disclosure" open={wordStatus?.pending?.length?true:undefined}><summary>Verificar laudo e pendências</summary><ReportReadinessPanel
+            <details className="sgq-report-disclosure" open={wordStatus?.pending?.length||wordStatus?.error?true:undefined}><summary>Verificar laudo e pendências</summary><ReportReadinessPanel
               status={wordStatus}
               checking={wordCheckBusy}
               generating={wordDownloading}
