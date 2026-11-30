@@ -48,7 +48,11 @@ test('multiple SKUs are not presumed a kit',()=>{
 
 test('SGQ entry names, photo theme, and editable IT interface are preserved',()=>{
  assert.match(board,/Nova inspeção/)
- assert.match(board,/Nova entrada/)
+ assert.doesNotMatch(board,/Nova entrada/)
+ assert.match(ui,/FST já cadastrado/)
+ assert.match(ui,/Prosseguir com processo/)
+ assert.match(ui,/confirmedFstEntry\.current=prompt\.processId\+':'\+prompt\.letter/)
+ assert.match(ui,/if\(prompt\.existingInspectionId\)\{resetNewInspection\(\);void openInspection\(prompt\.existingInspectionId\);return\}/)
  assert.match(photos,/sgq-mobile-photo sgq-operational-shell/)
  assert.match(editor,/Em Revisão/)
  assert.match(editor,/Rascunho/)
