@@ -65,7 +65,7 @@ test('explicit status actions only move between queued and in progress, not comp
  assert.doesNotMatch(board,/label:'Canceladas'/)
 })
 test('dashboard has same Kanban at its bottom and only three operational lanes',()=>{
- const panel=part(app,"{tab==='painel' && (","{tab==='inspecoes' &&")
+ const panel=part(app,"{tab==='painel' && initialListsState==='ready' && (","{tab==='inspecoes' &&")
  assert.match(panel,/<InspectionsKanban/)
  assert.match(panel,/mode="panel"/)
  assert.match(panel,/onViewAll=\{\(\)=>setTab\('quadro'\)\}/)
