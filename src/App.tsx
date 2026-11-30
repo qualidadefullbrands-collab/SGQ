@@ -1159,6 +1159,9 @@ export default function App() {
       loadAppRequest.current=null
       setProfile(null)
       setProfileUserId(null)
+      setEditingProcess(null)
+      setEditingInspectionData(null)
+      setReclassifyingId(null)
       setInitialListsState('loading')
       setProcesses([])
       setInspections([])
@@ -2572,7 +2575,7 @@ export default function App() {
       }:item))
       setWordStatus(null)
       if(!fastPath){
-        const pid=detail?.grupos_inspecao?.processo_id
+        const pid=inspections.find(row=>row.id===id)?.grupos_inspecao?.processo_id
         if(pid)setProcesses(current=>current.map(proc=>proc.id===pid?
           {...proc,cliente:editPayload.cliente}:proc))
       }
@@ -5087,8 +5090,8 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
           <article className="sample-detail inspection-edit-modal" onClick={(e)=>e.stopPropagation()}>
             <button className="close" type="button" onClick={()=>setEditingInspectionData(null)}>×</button>
             <span className="eyebrow">DADOS DA INSPEÇÃO</span>
-            <h2>Editar inspeção</h2>
-            <p className="muted">Altere os campos necessários e salve.</p>
+            <h2>Editar entrada</h2>
+            {error&&<div className="alert error" role="alert">{error}</div>}
             <div className="form-grid">
               <label>FST principal<input value={editingInspectionData.codigo ?? ''} readOnly title="Para alterar o código do FST, edite o processo principal."/></label>
               <label>Cliente<input value={editingInspectionData.cliente ?? ''} onChange={(e)=>setEditingInspectionData({...editingInspectionData,cliente:e.target.value})}/></label>
@@ -5161,6 +5164,7 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
               </article>})}
             </div>
             <button className="secondary" type="button" onClick={()=>{setExpandedEditSkuIndex((editingInspectionData.itens??[]).length);setEditingInspectionData({...editingInspectionData,itens:[...(editingInspectionData.itens ?? []),{...emptySku(),processoItemId:null}]})}}><Plus size={16}/> Adicionar produto à inspeção</button>
+            {error&&<p className="error" role="alert">{error}</p>}
             <button className="primary wide" type="button" disabled={editSaving} onClick={()=>void saveEditingInspectionData()}>{editSaving?'Salvando…':'Salvar alterações'}</button>
             {editFeedback&&<span className="sgq-inline-save-status" role="status">
               {editLastSavedFingerprint.current===JSON.stringify(editingInspectionData)?editFeedback:'Alterações pendentes de salvamento'}
