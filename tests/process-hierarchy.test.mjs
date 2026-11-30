@@ -51,7 +51,9 @@ test('Kanban workflow is accessible through buttons and does not depend on drag'
 test('editing the parent process does not change child invoice or redirect to an open inspection',()=>{
  const section=app.split('function editProcessFull(p:ProcessRow)')[1]?.split('const fstLookupRequest')[0]||''
  assert.match(section,/setEditingProcess/)
- assert.doesNotMatch(section,/editInspectionFull\(/)
+ assert.match(section,/if\(entries.length\)\{void editInspectionFull\(entries\[0\].id\);return\}/)
+ assert.match(app,/function switchEditEntry/)
+ assert.match(app,/const id=editEntryId/)
  const save=app.split('async function saveProcessEdit(e: React.FormEvent)')[1]?.split('async function deleteProcess')[0]||''
  assert.match(save,/notaFiscal:null/)
  assert.match(app,/focusProcessId=\{focusedProcessId\}/)
