@@ -12,7 +12,7 @@ const worker=src('public/sw.js')
 
 test('one authenticated SGQ shell, without environment selection screen',()=>{
   assert.doesNotMatch(app,/if \(!environment\)|environment-picker|environment==='contlog'|Trocar ambiente/)
-  assert.match(app,/if \(!profile\) return/)
+  assert.match(app,/if \(!profile \|\| profileUserId!==userId\) return/)
   assert.match(app,/sgq-operational-shell/)
 })
 
@@ -68,4 +68,23 @@ test('new navigation cannot be held behind stale worker HTML cache',()=>{
   assert.match(worker,/fetch\(request,\{cache:'no-store'\}\)/)
   assert.match(worker,/url\.origin!==self\.location\.origin/)
   assert.match(worker,/url\.pathname\.startsWith\('\/api\/'\)/)
+})
+
+test('authorized profile is loaded independently of the Render operational lists',()=>{
+  const start=app.indexOf('async function loadApp()')
+  const end=app.indexOf('function authErrorText',start)
+  assert.ok(start>=0&&end>start)
+  const load=app.slice(start,end)
+  assert.match(load,/authClient\.auth\.getUser\(\)/)
+  assert.match(load,/authClient\.from\('profiles'\)\.select\('nome,perfil'\)\.eq\('id',uid\)\.maybeSingle\(\)/)
+  assert.match(load,/identity\.data\.user\?\.id!==uid/)
+  assert.match(load,/sequence!==loadSequence\.current/)
+  assert.ok(load.indexOf('const bootstrap=apiGet')<load.indexOf('const earlyProfile='))
+  assert.ok(load.indexOf('setProfile(candidate)')<load.indexOf('const loaded=await bootstrap'))
+  assert.match(load,/loaded\.error\?\.status===401\|\|loaded\.error\?\.status===403/)
+  assert.match(load,/setProfileUserId\(null\)/)
+  assert.match(app,/tab==='quadro' && initialListsState==='ready'/)
+  assert.match(app,/tab==='inspecoes' && initialListsState==='ready'/)
+  assert.match(app,/Carregando processos e inspeções…/)
+  assert.match(app,/onClick=\{\(\)=>void loadApp\(\)\}>Tentar novamente/)
 })
