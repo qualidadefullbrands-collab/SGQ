@@ -128,7 +128,7 @@ def main():
           if name!="word/document.xml":assert a.read(name)==b.read(name),name
       d=Document(out)
       assert sum(x.text=="OBJETIVO — CADERNO ÚNICO" for x in d.paragraphs)==1
-      assert sum(x.text=="REGISTRO DE INSPEÇÃO — TESTE" for x in d.paragraphs)==3
+      assert sum(x.text=="REGISTRO DE INSPEÇÃO" for x in d.paragraphs)==3
       assert len(d.inline_shapes)==3
       identities=[t for t in d.tables if t.cell(0,0).text=="IDENTIFICAÇÃO"]
       assert [t.cell(2,3).text for t in identities]==["FSTQA-A","FSTQA-A","FSTQA-B"]

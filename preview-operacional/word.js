@@ -65,6 +65,7 @@ function rows(t){return kids(t,'tr').map(r=>kids(r,'tc'))}
 function cell(t,r,c){const x=rows(t)[r]?.[c];if(!x)fail('Modelo de tabela inesperado.');return x}
 function val(t,r,c){return txt(cell(t,r,c))}
 function setText(e,value){
+ if(txt(e)===String(value).replace(/\s+/g,' ').trim())return;
  const t=nodes(e,'t')
  if(t.length){t[0].textContent=String(value);t[0].setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');t.slice(1).forEach(n=>n.textContent='')}
  else{const p=e.localName==='p'?e:kids(e,'p')[0];if(!p)fail('Célula sem parágrafo Word.')
@@ -121,6 +122,7 @@ export async function readDocument(file){
  if(records.length>20)fail('Limite de 20 registros neste teste.')
  if(new Set(records.map(r=>r.checks.map(c=>c.label+'|'+c.type).join('\n'))).size!==1)fail('Este teste aceita registros com a mesma IT e checklist.')
  if(records.some(r=>!plan(r)||!r.sku||!r.ref))fail('Algum registro tem identificação ou plano incompleto.')
+ for(const r of records){r.original.snapshot={qty:r.qty,boxes:r.boxes,lot:r.lot,nf:r.nf,date:r.date,pack:r.pack};}
  const rels=archive.has('word/_rels/document.xml.rels')?parseXml(await member(archive,'word/_rels/document.xml.rels')):null
  const images=new Map()
  if(rels)for(const x of rels.documentElement.children){const path=x.getAttribute('Target')||'',id=x.getAttribute('Id');if(id&&/^media\/[^/\\]+\.(?:jpg|jpeg|png|gif|webp)$/i.test(path)&&x.getAttribute('TargetMode')!=='External')images.set(id,'word/'+path)}
@@ -140,6 +142,8 @@ export function pending(r){
  return p
 }
 export function observation(r){
+ const original=r.original;
+ if(original?.snapshot&&Object.entries(original.snapshot).every(([k,v])=>r[k]===v)&&r.results.every((v,i)=>v===r.checks[i].original)&&r.retention===original.retention&&r.na===original.na&&r.extra===original.extra&&r.decision===original.decision)return original.note;
  const na=r.results.flatMap((v,i)=>v==='NA'?[i+1]:[])
  const nc=r.results.flatMap((v,i)=>v==='NC'?[i+1]:[])
  return [nc.length?'Não conformidade: itens '+nc.join(', ')+'.':'Inspeção conforme nos itens aplicáveis.',na.length?'Itens '+na.join(' e ')+': NA ('+r.na.trim()+').':'',r.extra.trim(),'Recebidas '+fmt(r.qty)+' un.; '+fmt(r.retention)+' un. destinadas à retenção, restando '+fmt(r.qty-r.retention)+' un.'].filter(Boolean).join(' ')
@@ -150,7 +154,7 @@ export async function templateAreas(model){
  const headerParts=[...model.archive.keys()].filter(n=>/^word\/(header|footer)\d+\.xml$/.test(n));
  const parts=[];
  for(const path of headerParts){const xml=parseXml(await member(model.archive,path));parts.push({path,xml});}
- const fields=(els)=>els.flatMap(el=>(el.localName==='p'?[el]:nodes(el,'p')).filter(p=>txt(p)&&!nodes(p,'drawing').length&&!nodes(p,'instrText').length&&!nodes(p,'fldChar').length).map(p=>({node:p,text:txt(p)})));
+ const fields=(els)=>els.flatMap(el=>(el.localName==='p'?[el]:nodes(el,'p')).filter(p=>txt(p)&&!nodes(p,'drawing').length&&!nodes(p,'instrText').length&&!nodes(p,'fldChar').length&&!nodes(p,'fldSimple').length).map(p=>({node:p,text:txt(p)})));
  const heading=parts.flatMap(p=>fields([p.xml.documentElement]).map(f=>({...f,part:p})));
  const booklet=fields(children.slice(0,boundary));
  const record=model.records[0];
@@ -204,13 +208,13 @@ async function addSignatures(model,copy){
 export async function generate(model){
  if(model.records.some(r=>pending(r).length))fail('Conclua as pendências antes de gerar o Word.')
  for(const r of model.records){
-  const {ident,sampling,check,result,title}=r.refs,p=plan(r)
-  if(title&&norm(txt(title))==='registro de inspecao')setText(title,'REGISTRO DE INSPEÇÃO — TESTE')
+  const {ident,sampling,check,result}=r.refs,p=plan(r)
+  // Preserve annex title; the filename identifies the exported document as a test.
   set(ident,1,1,r.name);set(ident,1,3,r.sku);set(ident,2,1,r.client);set(ident,2,3,r.ref);set(ident,3,1,r.nf);set(ident,3,3,r.lot)
   set(ident,4,1,r.material);set(ident,4,3,r.capacity);set(ident,5,1,r.origin);set(ident,5,3,r.transport);set(ident,6,1,fmt(r.qty)+' un.');set(ident,6,3,r.pack);set(ident,7,1,fmt(r.boxes));set(ident,7,3,r.arrival);set(ident,8,1,r.date)
   set(sampling,1,1,r.level);set(sampling,2,1,fmt(p.sample)+' unidades');set(sampling,2,3,p.boxes+' caixas')
   r.results.forEach((x,i)=>['C','NC','NA'].forEach((key,j)=>set(check,i+2,j+3,x===key?'X':'')))
-  set(result,1,1,(r.decision==='aprovado'?'( X ) APROVADO          (   ) REPROVADO':'(   ) APROVADO          ( X ) REPROVADO'))
+  if(r.decision!==r.original.decision)set(result,1,1,(r.decision==='aprovado'?'( X ) APROVADO          (   ) REPROVADO':'(   ) APROVADO          ( X ) REPROVADO'))
   set(result,2,1,r.inspector);set(result,2,3,r.date);set(result,3,1,r.rt);set(result,4,1,observation(r))
  }
  const copy=new Map(model.archive);
