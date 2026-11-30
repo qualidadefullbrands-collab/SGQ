@@ -20,8 +20,8 @@ test('each inspection remains a distinct card with FST and entry labels and dire
 })
 
 test('subprocess invoice is populated from its own group, not stale parent process',()=>{
- const edit=app.split('function startEditingInspectionData()')[1]?.split('async function saveEditingInspectionData()')[0]||''
- assert.match(edit,/notaFiscal:detail\.grupos_inspecao\?\.nota_fiscal/)
+ const edit=app.split('async function editInspectionFull(id:string)')[1]?.split('function editProcessFull(')[0]||''
+ assert.match(edit,/notaFiscal:data\.grupos_inspecao\?\.nota_fiscal\?\?''/)
  assert.match(app,/NF deste subprocesso/)
  assert.match(app,/detail\.grupos_inspecao\?\.nota_fiscal \|\| '—'/)
  assert.doesNotMatch(app,/detail\.grupos_inspecao\?\.nota_fiscal \?\? detail\.grupos_inspecao\?\.processos\?\.nota_fiscal/)
