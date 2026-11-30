@@ -33,7 +33,8 @@ test('stage endpoint only queries the selected inspection section',()=>{
 test('startup defers catalogs, stock, equipment and Omie inbox until inspection screens need them',()=>{
  assert.match(app,/if\(tab==='quadro'\|\|tab==='inspecoes'\)void loadInspectionItems\(\)/)
  assert.match(app,/if\(tab==='nova'\|\|tab==='inspecoes'\)void loadCatalogs\(\)/)
- assert.match(app,/if\(tab==='inspecoes'\)void loadOmieInbox\(\)/)
+ assert.doesNotMatch(app,/if\(tab==='inspecoes'\)void loadOmieInbox\(\)/)
+ assert.match(app,/setOmieOrdersOpen\(v=>!v\);void loadOmieInbox\(true\)/)
  assert.doesNotMatch(app,/setInterval\(\(\)=>void loadOmieInbox/)
  assert.match(api,/MapGet\("\/api\/app\/inspection-items"/)
  assert.doesNotMatch(api.slice(api.indexOf('app.MapGet("/api/app/bootstrap"'),api.indexOf('app.MapGet("/api/app/catalogos"')),/itemLinksTask/)

@@ -34,7 +34,8 @@ test('invalid JSON-like error objects are readable and RLS reveals update instru
 })
 
 test('new SGQ frontend tells long-lived tabs to reload after PWA update',()=>{
- assert.ok(sw.includes('sgq-shell-v5-20261113-blind-inventory-save'))
+ assert.ok(sw.includes('sgq-shell-v6-20261130-word-editor'))
+ assert.ok(sw.includes("if(url.pathname.startsWith('/editor-word/'))return"))
  assert.ok(main.includes("register('/sw.js',{updateViaCache:'none'})"))
  assert.ok(main.includes("addEventListener('controllerchange'"))
  assert.ok(main.includes('showSgqUpdateNotice'))

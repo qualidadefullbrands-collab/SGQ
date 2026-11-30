@@ -94,7 +94,7 @@ def main():
         assert page.get_by_role("button",name="Remover assinatura: Inspecionado por").count()==0
         page.get_by_role("button",name="Outro documento").click()
         page.get_by_role("button",name="Cadastrar IT manualmente").click()
-        for key,value in {"code":"IT-QA","title":"Modelo manual","version":"1","effective":"30/11/2026","author":"QA","approver":"RT","footer":"Documento teste"}.items():
+        for key,value in {"code":"IT-QA","title":"Modelo manual","version":"1","effective":"2026-11-30","author":"QA","approver":"RT","footer":"Documento teste"}.items():
             page.locator('[data-manual="'+key+'"]').fill(value)
         page.get_by_role("button",name="Caderno (1 a 9)").click()
         page.locator('[data-manual="book"]').fill("1. OBJETIVO:\nInspecionar.\n9. ANEXOS:\nRegistro de Inspeção")

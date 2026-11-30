@@ -493,4 +493,32 @@ class FullLocalIntegration(unittest.TestCase):
         self.assertEqual(stored["tipo"],"kit_componentes")
         self.assertEqual({x["processo_itens"]["produtos"]["sku"]:x["unidades_por_conjunto"] for x in stored["grupo_inspecao_itens"]},{"QA-KIT-BASE":1,"QA-KIT-PECA":2})
 
+    def test_15_manual_it_draft_private_and_version_preserved(self):
+        headers=self.headers(self.owner_token)
+        path=f"modelos-v2/{self.owner}/{uuid.uuid4()}.docx"
+        data=BytesIO()
+        Document().save(data)
+        body={"codigo":"IT001","titulo":"Título que não deve sobrescrever histórico","versao":"2","arquivoNome":"QA.docx",
+              "arquivoStoragePath":path,"arquivoMime":REPORT_MIME,"somenteRascunho":True}
+        endpoint=self.api+"/api/its/cadastrar"
+        denied=self.http.post(endpoint,headers=self.headers(self.other_token),json=body)
+        self.assertEqual(denied.status_code,403,fail_text(denied))
+        missing=self.http.post(endpoint,headers=headers,json=body)
+        self.assertEqual(missing.status_code,409,fail_text(missing))
+        uploaded=self.http.post(self.sb+"/storage/v1/object/it-documentos/"+path,
+                                headers={**headers,"Content-Type":REPORT_MIME,"x-upsert":"false"},content=data.getvalue())
+        self.assertIn(uploaded.status_code,(200,201),fail_text(uploaded))
+        saved=self.http.post(endpoint,headers=headers,json=body)
+        self.assertEqual(saved.status_code,200,fail_text(saved))
+        result=saved.json()["data"]
+        self.assertEqual(result["status"],"rascunho")
+        self.assertEqual(self.http.post(endpoint,headers=headers,json=body).json()["data"]["id"],result["id"])
+        title=self.http.get(self.sb+"/rest/v1/instrucoes_trabalho",headers=headers,params={"select":"titulo","codigo":"eq.IT001"})
+        self.assertEqual(title.json()[0]["titulo"],"IT QA")
+        version=self.http.get(self.sb+"/rest/v1/it_versoes",headers=headers,params={"select":"versao,status,arquivo_storage_path","id":"eq."+result["id"]})
+        self.assertEqual(version.json()[0],{"versao":"2","status":"rascunho","arquivo_storage_path":path})
+        anonymous=self.http.get(self.sb+"/storage/v1/object/authenticated/it-documentos/"+path,headers={"apikey":self.anon})
+        self.assertIn(anonymous.status_code,(400,401,403,404))
+        print("PASS — authenticated manual IT draft, private DOCX, old version/title preserved, idempotent retry")
+
 if __name__=="__main__":unittest.main()

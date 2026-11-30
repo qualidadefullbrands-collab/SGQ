@@ -244,14 +244,33 @@ begin
  end loop;
 end $$;
 
+-- Manual IT registration fixture, matching production field names and unique constraints.
+alter table public.instrucoes_trabalho alter column id set default gen_random_uuid(),
+ alter column owner_id set default auth.uid(), add column ativo boolean not null default true,
+ add unique(codigo);
+alter table public.it_versoes alter column id set default gen_random_uuid(),
+ alter column owner_id set default auth.uid(), alter column versao type text using versao::text,
+ add column instrucao_trabalho_id uuid,
+ add column vigencia date, add column status text default 'rascunho',
+ add column leitura_ia_status text default 'aguardando', add unique(instrucao_trabalho_id,versao);
+grant insert on public.instrucoes_trabalho,public.it_versoes to authenticated;
+create policy qa_create_it on public.instrucoes_trabalho for insert to authenticated with check(owner_id=(select auth.uid()));
+create policy qa_create_it_version on public.it_versoes for insert to authenticated with check(owner_id=(select auth.uid()));
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
+values ('it-documentos','it-documentos',false,8388608,array['application/vnd.openxmlformats-officedocument.wordprocessingml.document'])
+on conflict(id) do update set public=false;
+create policy qa_it_doc_write on storage.objects for insert to authenticated
+ with check(bucket_id='it-documentos' and split_part(name,'/',2)=(select auth.uid())::text);
+create policy qa_it_doc_read on storage.objects for select to authenticated
+ using(bucket_id='it-documentos' and split_part(name,'/',2)=(select auth.uid())::text);
 insert into public.profiles(id,owner_id,nome,perfil,ativo) values
  ('__OWNER_UUID__','__OWNER_UUID__','Inspetor QA Sintético','gestor',true);
 
 insert into public.instrucoes_trabalho(id,owner_id,codigo,titulo) values
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','__OWNER_UUID__','IT001','IT QA');
-insert into public.it_versoes(id,owner_id,instrucoes_trabalho_id,versao) values
+insert into public.it_versoes(id,owner_id,instrucoes_trabalho_id,instrucao_trabalho_id,versao) values
  ('66666666-6666-4666-8666-666666666666','__OWNER_UUID__',
-  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',1);
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','1');
 insert into public.processos(id,owner_id,codigo,cliente,it_versao_id) values
  ('11111111-1111-4111-8111-111111111111','__OWNER_UUID__','FST99999',
  'CLIENTE SINTETICO SGQ','66666666-6666-4666-8666-666666666666');

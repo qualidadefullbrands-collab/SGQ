@@ -5,6 +5,8 @@ type Props={userId:string;canManage:boolean;onSaved:()=>void}
 export default function OfficialWordWorkspace({userId,canManage,onSaved}:Props){
  const frame=useRef<HTMLIFrameElement>(null)
  const pending=useRef(false)
+ const savedCallback=useRef(onSaved)
+ savedCallback.current=onSaved
  const [notice,setNotice]=useState('')
  useEffect(()=>{
   let alive=true
@@ -34,13 +36,13 @@ export default function OfficialWordWorkspace({userId,canManage,onSaved}:Props){
     })
     if(response.error||response.data?.status!=='rascunho')throw Error(response.error?.message||'Cadastro não confirmado. Confira a biblioteca antes de reenviar.')
     reply(true,'IT cadastrada como rascunho. Abra Novos modelos para revisar e publicar.')
-    onSaved()
+    savedCallback.current()
    }catch(e){reply(false,e instanceof Error?e.message:'Não foi possível cadastrar a IT.')}
    finally{pending.current=false}
   }
   window.addEventListener('message',receive)
   return()=>{alive=false;window.removeEventListener('message',receive)}
- },[userId,canManage,onSaved])
+ },[userId,canManage])
  if(!canManage)return <p>Sem permissão para gerenciar instruções técnicas.</p>
  return <section className="panel section-card" aria-label="Editor de modelos e laudos Word">
   {notice&&<p role="status">{notice}</p>}

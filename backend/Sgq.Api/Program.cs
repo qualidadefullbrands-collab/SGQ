@@ -4351,6 +4351,11 @@ app.MapPost("/api/its/cadastrar", async (RegisterItRequest input,HttpRequest req
             if(!input.ArquivoStoragePath.StartsWith("modelos-v2/"+userId+"/",StringComparison.Ordinal)||
                 !Regex.IsMatch(input.ArquivoStoragePath,@"^modelos-v2/[0-9a-f-]{36}/[0-9a-f-]{36}\.docx$",RegexOptions.IgnoreCase))
                 return Results.Json(Error("Caminho do modelo inválido."),statusCode:400);
+            using var head=new HttpRequestMessage(HttpMethod.Get,$"{supabaseUrl}/storage/v1/object/authenticated/it-documentos/{EncodedPath(input.ArquivoStoragePath)}");
+            ApplyAuth(head,token);
+            using var stored=await client.SendAsync(head,HttpCompletionOption.ResponseHeadersRead);
+            if(!stored.IsSuccessStatusCode)
+                return Results.Json(Error("Arquivo Word privado não localizado ou não autorizado."),statusCode:409);
         }
         var itRows=await RestAsync(client,token,HttpMethod.Post,"instrucoes_trabalho","on_conflict=codigo&select=id",
             new {codigo=input.Codigo.Trim(),titulo=input.Titulo.Trim(),ativo=true},
@@ -4361,6 +4366,17 @@ app.MapPost("/api/its/cadastrar", async (RegisterItRequest input,HttpRequest req
         if(!found) throw new InvalidOperationException("Falha ao cadastrar IT.");
         var itId=it!.Value.GetProperty("id").GetString()!;
 
+        if(input.SomenteRascunho)
+        {
+            var versions=await RestAsync(client,token,HttpMethod.Get,"it_versoes",$"select=id,arquivo_storage_path,status&instrucao_trabalho_id=eq.{itId}&versao=eq.{Uri.EscapeDataString(input.Versao.Trim())}&limit=1");
+            var (existing,alreadyExists)=FirstRow(versions);
+            if(alreadyExists)
+            {
+                if(existing!.Value.GetProperty("arquivo_storage_path").GetString()==input.ArquivoStoragePath&&existing.Value.GetProperty("status").GetString()=="rascunho")
+                    return Results.Ok(new {data=new {id=existing.Value.GetProperty("id").GetString(),status="rascunho"},error=(object?)null});
+                return Results.Json(Error("Esta versão já existe. Informe outra versão para preservar o histórico."),statusCode:409);
+            }
+        }
         var versionRows=await RestAsync(client,token,HttpMethod.Post,"it_versoes","select=id",
             new {
                 instrucao_trabalho_id=itId,

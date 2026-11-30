@@ -202,13 +202,14 @@ test('Omie PV webhook persists idempotent events and protects public endpoint',(
 test('new Omie PV enters a review inbox without overwriting inspections',()=>{
  assert.match(app,/const \[omieInbox,setOmieInbox\]/)
  assert.match(app,/sgq_omie_pedidos_lidos/)
- assert.match(app,/void loadOmieInbox\(\)/)
+ assert.match(app,/void loadOmieInbox\(true\)/)
+ assert.match(app,/omieOrdersOpen && <div className="modal-backdrop"/)
  assert.match(app,/async function reviewOmieInboxOrder\(/)
  assert.match(app,/Confirme o FST, selecione a IT/)
  assert.match(app,/quantidadePv:String\(item\.quantidade\)/)
  assert.match(app,/quantidade:'',caixasRecebidas:'',caixasInspecionadas:''/)
  assert.match(app,/Pedidos de venda · Omie/)
- assert.match(app,/onClick=\{\(\)=>void reviewOmieInboxOrder\(order\)\}/)
+ assert.match(app,/setOmieOrdersOpen\(false\);void reviewOmieInboxOrder\(order\)/)
 })
 
 test('CD arrival date is enforced by UI and API, with level I to II recalculation and audit',()=>{
