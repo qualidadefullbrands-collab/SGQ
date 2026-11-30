@@ -1716,7 +1716,7 @@ export default function App() {
       return
     }
     if(processes.some(p=>parentFstCode(p.codigo)===codigo)){
-      setPopupMessage('Este FST já existe. Selecione o processo na lista.')
+      void lookupFstClient(inspection.codigo)
       return
     }
     setInspectionBusy(true)
@@ -2706,7 +2706,8 @@ export default function App() {
     if(!canWrite||!userId||inspectionBusy||submitLock.current)return
     if(!editingInspectionId&&!editingProcessId){
       if(existingFstPrompt||processLookupBusy)return
-      const p=processes.find(p=>parentFstCode(p.codigo)===parentFstCode(inspection.codigo))
+      const base=parentFstCode(inspection.codigo)
+      const p=base?processes.find(p=>parentFstCode(p.codigo)===base):undefined
       if(p){
         const letter=fstCode(inspection.codigo).match(/-([A-Z])$/)?.[1]??nextSubprocessFor(p)
         const occupied=inspections.some(i=>i.grupos_inspecao?.processo_id===p.id&&i.grupos_inspecao?.subprocesso_codigo===letter&&i.status!=='cancelada')
