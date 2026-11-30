@@ -32,8 +32,8 @@ test('next subprocess receives a one-time labeled reference but unique NF and qu
  assert.match(part,/setSkuRows\(\[emptySku\(\)\]\)/)
  assert.match(app,/Herdado de referência · Subprocesso/)
  assert.match(app,/NF, datas, quantidade e caixas pertencem exclusivamente/)
- assert.match(app,/origem:detail\.grupos_inspecao\?\.origem/)
- assert.match(app,/chegadaCd:detail\.grupos_inspecao\?\.chegada_cd/)
+ assert.match(app,/origem:data\.grupos_inspecao\?\.origem/)
+ assert.match(app,/chegadaCd:data\.grupos_inspecao\?\.chegada_cd/)
 })
 
 test('reports use each group logistics and only active photos',()=>{
