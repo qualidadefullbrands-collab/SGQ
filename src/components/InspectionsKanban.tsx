@@ -229,7 +229,7 @@ export default function InspectionsKanban({
           (expandedProcessId===null&&process.id===focusProcessId)
         const progressLabel=entry.rejected?'Reprovado':entry.approved?'Aprovado':entry.allCompleted?'Concluído':entry.anyStarted?'Em andamento':'Não iniciado'
         const tone=entry.rejected?'rejected':entry.approved?'approved':entry.anyStarted?'active':'pending'
-        return <article className={"sgq-process-node sgq-process-"+tone} key={process.id}>
+        return <article className={"sgq-process-node sgq-process-"+tone} data-process-tone={tone} key={process.id}>
           <div className="sgq-process-node-heading">
             <button type="button" className="sgq-process-node-toggle" onClick={()=>setExpandedProcessId(expanded?'':process.id)} aria-expanded={expanded} aria-controls={'sgq-process-children-'+process.id}>
               <ChevronRight size={18} className={expanded?'is-expanded':''}/>
@@ -257,7 +257,7 @@ export default function InspectionsKanban({
               const rejected=sub.items.some(i=>i.status==='concluida'&&i.resultado==='reprovado')
               const approved=done&&sub.items.every(i=>i.resultado==='aprovado')
               const tone=rejected?'rejected':approved?'approved':started?'active':'pending'
-              return <section className={"sgq-subprocess-node sgq-process-"+tone} key={sub.key}>
+              return <section className={"sgq-subprocess-node sgq-process-"+tone} data-process-tone={tone} key={sub.key}>
                 <div className="sgq-subprocess-node-heading">
                   <span className="sgq-subprocess-letter">{sub.letter||'—'}</span>
                   <div className="sgq-subprocess-node-name">
