@@ -915,6 +915,12 @@ export default function App() {
   const processDeletionLock=useRef<string|null>(null)
   const {equipments,setEquipments,busy:equipmentBusy,refresh:refreshEquipments}=useEquipmentList()
   const [editingInspectionData, setEditingInspectionData] = useState<any>(null)
+  const [editEntryId,setEditEntryId]=useState<string|null>(null)
+  const [editProcessContext,setEditProcessContext]=useState<string|null>(null)
+  const [editEntryLoading,setEditEntryLoading]=useState(false)
+  const [editIsKit,setEditIsKit]=useState(false)
+  const editRequest=useRef(0)
+  const editOriginalFingerprint=useRef('')
   const [retentionSuggestion, setRetentionSuggestion] = useState<{quantidade:number|null;fonte:string|null}>({quantidade:null,fonte:null})
 
   const [itForm, setItForm] = useState({
@@ -1161,6 +1167,7 @@ export default function App() {
       setProfileUserId(null)
       setEditingProcess(null)
       setEditingInspectionData(null)
+      setEditEntryId(null);setEditProcessContext(null);setEditEntryLoading(false);editRequest.current++
       setReclassifyingId(null)
       setInitialListsState('loading')
       setProcesses([])
@@ -1780,18 +1787,22 @@ export default function App() {
   }
 
   async function editInspectionFull(id:string){
-    if(!canWrite)return
+    if(!canWrite||editSaving||editEntryLoading)return
+    const request=++editRequest.current
+    setEditEntryLoading(true)
     setError('')
-    setMessage('Carregando dados da entrada…')
+    try{
     const res=await apiGet<any>('/api/inspecoes/'+id+'/resumo')
+    if(request!==editRequest.current)return
     let source=res.data
     if(res.error||!source?.inspecao){
       source=await readOfflineDraft<any>(userId||'','full:detail:'+id).catch(()=>null)
-      if(!source?.inspecao){setMessage('');setPopupMessage(res.error?.message||'Inspeção indisponível offline.');return}
+      if(request!==editRequest.current)return
+      if(!source?.inspecao){setPopupMessage(res.error?.message||'Inspeção indisponível offline.');return}
     }else void saveOfflineDraft(userId||'','full:detail:'+id,source).catch(()=>undefined)
     editingBaseline.current=offlineInspectionVersion(source)
     setInheritedReference(null)
-    setIsComponentSet(source.inspecao?.grupos_inspecao?.tipo==='kit_componentes')
+    setEditIsKit(source.inspecao?.grupos_inspecao?.tipo==='kit_componentes')
     const data={...source.inspecao,items:source.items??[]}
     editOriginalIt.current=data.it_versao_id??null
     const process=data.grupos_inspecao?.processos??{}
@@ -1805,27 +1816,50 @@ export default function App() {
         unidadesPorConjunto:String(link.unidades_por_conjunto??1)},x.distribuicao_caixas))
     })
     const form={
-      codigo:fstCode(process.codigo),cliente:process.cliente??'',notaFiscal:data.grupos_inspecao?.nota_fiscal??process.nota_fiscal??'',
+      codigo:fstCode(process.codigo),cliente:process.cliente??'',notaFiscal:data.grupos_inspecao?.nota_fiscal??'',
       origem:data.grupos_inspecao?.origem??'',transporte:data.grupos_inspecao?.transporte??'',
       chegadaCd:data.grupos_inspecao?.chegada_cd??'',
       dataInspecao:String(data.data_inspecao??'').slice(0,10),itVersionId:data.it_versao_id??'',
       inspectionLevel:data.nivel_inspecao??'I',observacaoInterna:data.observacao_interna??'',
       itens:items.length?items:[emptySku()]
     }
-    setExpandedEditSkuIndex(items.length>1?null:0)
+    setExpandedEditSkuIndex(0)
     editMetadataBaseline.current=editMetadataFingerprint(form)
-    setSelectedInspectionId(data.id)
+    editOriginalFingerprint.current=JSON.stringify(form)
+    setEditEntryId(data.id)
+    setEditProcessContext(data.grupos_inspecao?.processo_id??inspections.find(i=>i.id===id)?.grupos_inspecao?.processo_id??null)
+    setEditingProcess(null)
     setEditingInspectionId(null);setEditingProcessId(null)
     setEditFeedback('')
     editLastSavedFingerprint.current=null
     setEditingInspectionData(form)
     setMessage('')
+    }catch(e:any){if(request===editRequest.current)setError(String(e?.message||'Não foi possível carregar os dados.'))}
+    finally{if(request===editRequest.current)setEditEntryLoading(false)}
   }
   function editProcessFull(p:ProcessRow){
-    if(!canWrite)return
-    // Dados comuns pertencem ao processo, não à inspeção pendente nem à NF de A/B.
+    if(!canWrite||editSaving||editEntryLoading)return
     setError('')
+    const entries=inspections.filter(i=>i.grupos_inspecao?.processo_id===p.id&&i.status!=='cancelada').sort((a,b)=>String(a.grupos_inspecao?.subprocesso_codigo??'').localeCompare(String(b.grupos_inspecao?.subprocesso_codigo??''),'pt-BR'))
+    if(entries.length){void editInspectionFull(entries[0].id);return}
+    // FST sem entrada: somente dados gerais existem.
     setEditingProcess({...p,nota_fiscal:null})
+  }
+  function editFormHasChanges(){return !!editingInspectionData&&JSON.stringify(editingInspectionData)!==(editLastSavedFingerprint.current??editOriginalFingerprint.current)}
+  function closeUnifiedEditor(){
+    if(editSaving||editEntryLoading)return
+    if(editFormHasChanges()&&!window.confirm('Sair sem salvar as alterações?'))return
+    setEditingInspectionData(null);setEditEntryId(null);setEditProcessContext(null);setError('')
+  }
+  function switchEditEntry(id:string){
+    if(id===editEntryId||editSaving||editEntryLoading)return
+    if(editFormHasChanges()&&!window.confirm('Trocar de entrada sem salvar as alterações?'))return
+    void editInspectionFull(id)
+  }
+  function changeEditClassification(){
+    if(!editEntryId||editSaving||editEntryLoading)return
+    if(editFormHasChanges()){setError('Salve os dados antes de alterar a classificação.');return}
+    setError('');setReclassifyingId(editEntryId)
   }
 
   const fstLookupRequest=useRef(0)
@@ -2407,40 +2441,17 @@ export default function App() {
   }
 
   function startEditingInspectionData() {
-    if (!detail||!canWrite) return
-    editOriginalIt.current=detail.it_versao_id??null
-    if(detail.status==='concluida'&&!navigator.onLine){
-      setError('Conecte-se para editar a inspeção concluída com registro de auditoria.')
-      return
-    }
-    setWordStatus(null)
-    setIsComponentSet(detail.grupos_inspecao?.tipo==='kit_componentes')
-    const process=detail.grupos_inspecao?.processos ?? {}
-    const rows=(detail.items ?? []).map((link:any)=>{
-      const item=link.processo_itens
-      const base={...emptySku(),processoItemId:item.id,sku:item.produtos?.sku ?? '',nome:item.produtos?.nome ?? '',
-        quantidadePv:item.quantidade_pv==null?'':String(item.quantidade_pv),
-        numeroPedidoPv:item.pv_numero??'',fstPv:item.pv_fst??'',lote:item.lote ?? '',material:item.material ?? '',capacidade:item.capacidade ?? '',quantidade:String(item.quantidade ?? ''),quantidadePorCaixa:String(item.quantidade_por_caixa ?? ''),caixasRecebidas:String(item.caixas_recebidas ?? ''),caixasInspecionadas:String(item.caixas_inspecionadas ?? ''),unidadesPorConjunto:String(link.unidades_por_conjunto ?? 1)}
-      return suggestMissingInspectedBoxes(applyBoxGroupsToSku(base,item.distribuicao_caixas))
-    })
-    const form={
-      codigo:fstCode(process.codigo),cliente:process.cliente ?? '',notaFiscal:detail.grupos_inspecao?.nota_fiscal ?? '',
-      origem:detail.grupos_inspecao?.origem ?? '',transporte:detail.grupos_inspecao?.transporte ?? '',
-      chegadaCd:detail.grupos_inspecao?.chegada_cd ?? '',dataInspecao:String(detail.data_inspecao ?? '').slice(0,10),inspectionLevel:detail.nivel_inspecao ?? 'I',
-      observacaoInterna:detail.observacao_interna ?? '',itVersionId:detail.it_versao_id ?? '',itens:rows,
-    }
-    setExpandedEditSkuIndex(rows.length>1?null:0)
-    editMetadataBaseline.current=editMetadataFingerprint(form)
-    setEditFeedback('')
-    editLastSavedFingerprint.current=null
-    setEditingInspectionData(form)
+    if(!detail||!canWrite)return
+    if(detail.status==='concluida'&&!navigator.onLine){setError('Conecte-se para editar a inspeção concluída com registro de auditoria.');return}
+    void editInspectionFull(detail.id)
   }
 
   async function saveEditingInspectionData() {
-    if(!editingInspectionData||!selectedInspectionId||editSaving)return
+    if(!editingInspectionData||!editEntryId||editSaving||editEntryLoading||!canWrite)return
     const quantityError=operationalQuantityError(editingInspectionData.itens??[])
     if(quantityError){setError(quantityError);return}
-    const id=selectedInspectionId
+    const id=editEntryId
+    const saveEditRequest=editRequest.current
     if(editingInspectionData.chegadaCd && editingInspectionData.dataInspecao &&
        editingInspectionData.dataInspecao<editingInspectionData.chegadaCd)
       return setError('A data da inspeção não pode ser anterior à chegada ao CD.')
@@ -2454,7 +2465,7 @@ export default function App() {
         capacidade:String(row.capacidade??'').trim()||null,quantidade:Number(row.quantidade)||0,
         quantidadePorCaixa:Number(row.unidadesPadrao||row.quantidadePorCaixa)||null,
         caixasRecebidas:Number(row.caixasRecebidas)||0,caixasInspecionadas:Number(row.caixasInspecionadas)||0,
-        unidadesPorConjunto:Number(row.unidadesPorConjunto)||1,distribuicaoCaixas:boxGroupsFromRow(row)
+        unidadesPorConjunto:editIsKit?(Number(row.unidadesPorConjunto)||1):1,distribuicaoCaixas:boxGroupsFromRow(row)
       }))
       if(itens.some((x:any)=>![x.quantidade,x.caixasRecebidas,x.caixasInspecionadas,
         x.unidadesPorConjunto].every((n:number)=>Number.isFinite(n)&&n>=0)) ||
@@ -2510,8 +2521,7 @@ export default function App() {
         setEditingInspectionData(null)
         setAllowDimensionalRectification(false)
         setWordStatus(null)
-        await openInspection(id)
-        setActiveStage('verificacoes')
+        if(tab==='execucao'&&selectedInspectionId===id){await openInspection(id);setActiveStage('verificacoes')}
         setMessage('IT alterada. Inspeção reiniciada; fotos mantidas ('+
           Number(saved.data.fotosPreservadas??0)+'). Verificações, dimensionais e testes da IT anterior foram arquivados no histórico.')
         void refreshLists()
@@ -2585,7 +2595,7 @@ export default function App() {
       // Update the offline conflict baseline asynchronously; no forced navigation.
       void apiGet<any>('/api/inspecoes/'+encodeURIComponent(id)+'/detalhe').then(r=>{
         if(!r.error&&r.data?.inspecao){
-          editingBaseline.current=offlineInspectionVersion(r.data)
+          if(editRequest.current===saveEditRequest)editingBaseline.current=offlineInspectionVersion(r.data)
           void saveOfflineDraft(userId||'','full:detail:'+id,r.data).catch(()=>undefined)
           // Reconcile the summary, SKUs and invoice with actual persisted values.
           setDetail((current:any)=>current?.id===id?{
@@ -3903,7 +3913,7 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
         <InspectionsKanban
         focusProcessId={focusedProcessId}
         onEditInspection={id=>void editInspectionFull(id)}
-        onReclassify={id=>{setError('');setReclassifyingId(id)}}
+        onReclassify={id=>void editInspectionFull(id)}
         externalQuery={dashboardSearch}
         itemLinksLoading={itemLinksLoading}
         inspections={inspections}
@@ -4060,6 +4070,21 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
                   <button type="button" className="secondary" onClick={()=>{setExpandedSkuIndex(skuRows.length);setSkuRows([...skuRows,emptySku()])}}><Plus size={16}/> Adicionar código</button>
                 </div>
               </div>
+            {<section className="panel section-card sgq-kit-classification" aria-label="Classificação dos SKUs">
+              <div className="section-title"><div><h2>Tipo de produto</h2></div></div>
+              <div className="sgq-kit-choice-grid">
+                <label className={'sgq-kit-choice '+(isComponentSet===true?'selected':'')}>
+                  <input type="radio" name="sgq-kit-classification" checked={isComponentSet===true} onChange={()=>setIsComponentSet(true)}/>
+                  <span><strong>Formam um mesmo kit</strong><small>Uma inspeção para o kit.</small></span>
+                </label>
+                <label className={'sgq-kit-choice '+(isComponentSet===false?'selected':'')}>
+                  <input type="radio" name="sgq-kit-classification" checked={isComponentSet===false} onChange={()=>setIsComponentSet(false)}/>
+                  <span><strong>São produtos independentes</strong><small>Uma inspeção por SKU.</small></span>
+                </label>
+              </div>
+              {isComponentSet===null&&(kitHistoryCount>0||independentHistoryCount>0)&&<p className="field-hint sgq-kit-history-hint">{kitHistoryCount>0&&independentHistoryCount>0?'Há classificações anteriores diferentes para estes mesmos SKUs. Confirme a relação neste recebimento.':kitHistoryCount>0?'Sugestão: kit. Esta combinação exata já foi confirmada como conjunto em '+kitHistoryCount+' inspeção(ões).':'Sugestão: independentes. Esta combinação exata já foi registrada separadamente em '+independentHistoryCount+' cadastro(s).'} O SGQ não decide apenas pelo FST.</p>}
+              
+              </section>}
               <div className="sku-editor">
                 {skuRows.map((row,i)=>{
                   const boxes=Number(row.caixasRecebidas) || 0
@@ -4136,7 +4161,7 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
                             </small>
                           })()}
                         </div>
-                        {isComponentSet && <label>Unidades por conjunto<input type="number" step="0.01" value={row.unidadesPorConjunto} onChange={(e)=>setSkuRows(skuRows.map((r,j)=>j===i?{...r,unidadesPorConjunto:e.target.value}:r))}/></label>}
+                        {isComponentSet && <label>Peças deste SKU em cada kit<input type="number" step="1" min="1" value={row.unidadesPorConjunto} onChange={(e)=>setSkuRows(skuRows.map((r,j)=>j===i?{...r,unidadesPorConjunto:e.target.value}:r))}/></label>}
                       </div>
                       <div className="computed">
                         <span>Caixas recebidas <b>{boxes || '—'}</b></span>
@@ -4168,20 +4193,7 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
               {itSuggestionNote && <p className="field-hint" role="status">{itSuggestionNote}</p>}
             </section>
 
-            {distinctSkuCount>1&&<section className="panel section-card sgq-kit-classification" aria-label="Classificação dos SKUs">
-              <div className="section-title"><div><h2>Relação entre SKUs</h2><span className="section-note">{distinctSkuCount} códigos distintos nesta entrada</span></div></div>
-              <div className="sgq-kit-choice-grid">
-                <label className={'sgq-kit-choice '+(isComponentSet===true?'selected':'')}>
-                  <input type="radio" name="sgq-kit-classification" checked={isComponentSet===true} onChange={()=>setIsComponentSet(true)}/>
-                  <span><strong>Formam um mesmo kit</strong><small>Uma única inspeção para o conjunto. Os dimensionais continuam separados por SKU.</small></span>
-                </label>
-                <label className={'sgq-kit-choice '+(isComponentSet===false?'selected':'')}>
-                  <input type="radio" name="sgq-kit-classification" checked={isComponentSet===false} onChange={()=>setIsComponentSet(false)}/>
-                  <span><strong>São produtos independentes</strong><small>O SGQ cria as entradas automaticamente: uma inspeção por SKU e um único Word do FST, com anexos separados.</small></span>
-                </label>
-              </div>
-              {isComponentSet===null&&(kitHistoryCount>0||independentHistoryCount>0)&&<p className="field-hint sgq-kit-history-hint">{kitHistoryCount>0&&independentHistoryCount>0?'Há classificações anteriores diferentes para estes mesmos SKUs. Confirme a relação neste recebimento.':kitHistoryCount>0?'Sugestão: kit. Esta combinação exata já foi confirmada como conjunto em '+kitHistoryCount+' inspeção(ões).':'Sugestão: independentes. Esta combinação exata já foi registrada separadamente em '+independentHistoryCount+' cadastro(s).'} O SGQ não decide apenas pelo FST.</p>}
-              {isComponentSet===null&&<p className="field-hint">Selecione kit ou produtos independentes.</p>}
+            {distinctSkuCount>1&&isComponentSet===false&&<section className="panel section-card sgq-kit-classification">
               {isComponentSet===false&&<div className="sgq-independent-review">
                 <strong>{distinctSkuCount} inspeções · um FST · um documento com anexos separados</strong>
                 <p>Confira a IT e o nível de cada SKU. Os dados gerais são preenchidos uma vez. Ao iniciar, somente a primeira inspeção será iniciada; as demais ficam na fila.</p>
@@ -4233,7 +4245,7 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
             </div>
             <div className="row-actions">
               <span className="pill">{statusLabel(detail.status)}</span>
-              {canWrite && <button className="secondary" type="button" onClick={startEditingInspectionData}><Edit3 size={16}/> Editar dados</button>}
+              {canWrite && <button className="secondary" type="button" onClick={startEditingInspectionData}><Edit3 size={16}/> Editar processo</button>}
               {canWrite && detail.status==='concluida' && <button className={allowDimensionalRectification?'secondary':'primary'} type="button" onClick={()=>{
                 if(allowDimensionalRectification){setAllowDimensionalRectification(false);return}
                 if(!navigator.onLine){setError('Conecte-se para editar com auditoria.');return}
@@ -4284,7 +4296,7 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
 
           <section id="sec-dados" className={'panel section-card internal-note-panel inspection-stage'+(activeStage==='dados'?'':' inspection-stage-hidden')}>
             <div className="section-title"><div><h2>Dados iniciais da inspeção</h2></div>
-              {canWrite && <button className="secondary small" type="button" onClick={startEditingInspectionData}><Edit3 size={16}/> Editar dados e IT</button>}
+              {canWrite && <button className="secondary small" type="button" onClick={startEditingInspectionData}><Edit3 size={16}/> Editar processo</button>}
             </div>
             <div className="inspection-data-summary">
               <div><small>Processo / subprocesso</small><strong>{formatFst(detail.grupos_inspecao?.processos?.codigo)}{detail.grupos_inspecao?.subprocesso_codigo?'-'+detail.grupos_inspecao.subprocesso_codigo:''}</strong></div>
@@ -5085,15 +5097,18 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
         </section>
       )}
 
-      {editingInspectionData && (
+      {editEntryLoading&&!editingInspectionData&&<div className="modal-backdrop"><article className="sample-detail" role="status">Carregando dados do processo…</article></div>}
+      {editingInspectionData && !reclassifyingId && (
         <div className="modal-backdrop">
           <article className="sample-detail inspection-edit-modal" onClick={(e)=>e.stopPropagation()}>
-            <button className="close" type="button" onClick={()=>setEditingInspectionData(null)}>×</button>
-            <span className="eyebrow">DADOS DA INSPEÇÃO</span>
-            <h2>Editar entrada</h2>
+            <button className="close" type="button" disabled={editSaving||editEntryLoading} onClick={closeUnifiedEditor} aria-label="Fechar edição">×</button>
+            <h2>Editar {formatFst(editingInspectionData.codigo)}</h2>
+            {editProcessContext&&<div className="sgq-edit-entry-picker"><label>Entrada<select value={editEntryId??''} disabled={editSaving||editEntryLoading} onChange={e=>switchEditEntry(e.target.value)}>{inspections.filter(i=>i.grupos_inspecao?.processo_id===editProcessContext&&i.status!=='cancelada').sort((a,b)=>String(a.grupos_inspecao?.subprocesso_codigo??'').localeCompare(String(b.grupos_inspecao?.subprocesso_codigo??''),'pt-BR')).map(i=><option key={i.id} value={i.id}>{i.grupos_inspecao?.subprocesso_codigo||'Entrada'} · {i.grupos_inspecao?.nome||'Inspeção'}</option>)}</select></label></div>}
+            {editEntryLoading&&<p role="status">Carregando entrada…</p>}
+            <fieldset className="sgq-edit-fields" disabled={editSaving||editEntryLoading}>
             {error&&<div className="alert error" role="alert">{error}</div>}
             <div className="form-grid">
-              <label>FST principal<input value={editingInspectionData.codigo ?? ''} readOnly title="Para alterar o código do FST, edite o processo principal."/></label>
+
               <label>Cliente<input value={editingInspectionData.cliente ?? ''} onChange={(e)=>setEditingInspectionData({...editingInspectionData,cliente:e.target.value})}/></label>
               <label>NF deste subprocesso<input value={editingInspectionData.notaFiscal ?? ''} onChange={(e)=>setEditingInspectionData({...editingInspectionData,notaFiscal:e.target.value})}/></label>
               <label>Chegada no CD<input type="date" value={editingInspectionData.chegadaCd ?? ''} onChange={(e)=>setEditingInspectionData({...editingInspectionData,chegadaCd:e.target.value})}/></label>
@@ -5114,6 +5129,7 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
               </label>
                   <label className="span-2">Observação interna<textarea rows={3} value={editingInspectionData.observacaoInterna ?? ''} onChange={(e)=>setEditingInspectionData({...editingInspectionData,observacaoInterna:e.target.value})}/></label>
             </div>
+            <div className="sgq-edit-classification"><h3>Produtos</h3><div className="sgq-edit-kind" role="group" aria-label="Classificação dos produtos"><button type="button" aria-pressed={!editIsKit} className={!editIsKit?'selected':''} onClick={()=>{if(editIsKit)changeEditClassification()}}>Independentes</button><button type="button" aria-pressed={editIsKit} className={editIsKit?'selected':''} onClick={()=>{if(!editIsKit)changeEditClassification()}}>Kit / conjunto</button></div></div>
             <div className="edit-items-list">
               {(editingInspectionData.itens ?? []).map((row:any,i:number)=>{ const d=boxDistributionTotals(row); return <article className="sku-card compact" key={row.processoItemId || i}>
                 <div className="sku-card-head">
@@ -5154,7 +5170,7 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
                   </label>
                   <small>Não acrescenta caixas à armazenagem.</small>
                 </div>
-                {(editingInspectionData.itens??[]).length>1 && <label>Unidades por conjunto<input type="number" min="1" step="1" value={row.unidadesPorConjunto} onChange={e=>setEditingInspectionData({...editingInspectionData,itens:editingInspectionData.itens.map((x:any,j:number)=>j===i?{...x,unidadesPorConjunto:e.target.value}:x)})}/></label>}
+                {editIsKit && <label>Peças deste SKU em cada kit<input type="number" min="1" step="1" value={row.unidadesPorConjunto} onChange={e=>setEditingInspectionData({...editingInspectionData,itens:editingInspectionData.itens.map((x:any,j:number)=>j===i?{...x,unidadesPorConjunto:e.target.value}:x)})}/></label>}
                 {!!d.groups.length && <small className={'field-status '+((Math.abs(d.totalUnits-Number(row.quantidade))>0.0001)?'bad':'ok')}>
                   Armazenagem {d.units.toLocaleString('pt-BR')} un ({d.boxes} caixa(s))
                   {' + '}laboratório {d.labUnits.toLocaleString('pt-BR')} un
@@ -5163,16 +5179,17 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
                 </div>
               </article>})}
             </div>
-            <button className="secondary" type="button" onClick={()=>{setExpandedEditSkuIndex((editingInspectionData.itens??[]).length);setEditingInspectionData({...editingInspectionData,itens:[...(editingInspectionData.itens ?? []),{...emptySku(),processoItemId:null}]})}}><Plus size={16}/> Adicionar produto à inspeção</button>
+            {editIsKit&&<button className="secondary" type="button" onClick={()=>{setExpandedEditSkuIndex((editingInspectionData.itens??[]).length);setEditingInspectionData({...editingInspectionData,itens:[...(editingInspectionData.itens ?? []),{...emptySku(),processoItemId:null}]})}}><Plus size={16}/> Adicionar componente ao kit</button>}
+            </fieldset>
             {error&&<p className="error" role="alert">{error}</p>}
-            <button className="primary wide" type="button" disabled={editSaving} onClick={()=>void saveEditingInspectionData()}>{editSaving?'Salvando…':'Salvar alterações'}</button>
+            <button className="primary wide" type="button" disabled={editSaving||editEntryLoading} onClick={()=>void saveEditingInspectionData()}>{editSaving?'Salvando…':'Salvar alterações'}</button>
             {editFeedback&&<span className="sgq-inline-save-status" role="status">
               {editLastSavedFingerprint.current===JSON.stringify(editingInspectionData)?editFeedback:'Alterações pendentes de salvamento'}
             </span>}
           </article>
         </div>
       )}
-      {reclassifyingId&&canWrite&&<Suspense fallback={<div className="modal-backdrop"><div className="sample-detail">Carregando classificação…</div></div>}><SkuReclassification inspectionId={reclassifyingId} versions={itVersions} onClose={()=>setReclassifyingId(null)} onApplied={()=>{setReclassifyingId(null);setDetail(null);setSelectedInspectionId(null);setTab('inspecoes');setMessage('Classificação corrigida. Confira as entradas.');void refreshLists();void loadInspectionItems(true)}}/></Suspense>}
+      {reclassifyingId&&canWrite&&<Suspense fallback={<div className="modal-backdrop"><div className="sample-detail">Carregando classificação…</div></div>}><SkuReclassification inspectionId={reclassifyingId} versions={itVersions} onClose={()=>setReclassifyingId(null)} onApplied={()=>{setReclassifyingId(null);setEditingInspectionData(null);setEditEntryId(null);setEditProcessContext(null);setDetail(null);setSelectedInspectionId(null);setTab('inspecoes');setMessage('Classificação corrigida. Confira as entradas.');void refreshLists();void loadInspectionItems(true)}}/></Suspense>}
       {editingProcess && (
         <div className="modal-backdrop">
           <form className="sample-detail sgq-process-edit-dialog" onSubmit={saveProcessEdit} onClick={(e)=>e.stopPropagation()}>
