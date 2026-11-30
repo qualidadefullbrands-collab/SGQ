@@ -1,4 +1,4 @@
--- Reclassificação transacional, somente registros sem evidências de execução.
+-- Reclassificação transacional com histórico de execução e seleção explícita de fotos.
 -- Nenhuma exclusão física. FST, itens, fotos de cadastro e histórico permanecem.
 -- O caderno continua único; grupos substituídos deixam de integrar o laudo ativo.
 alter table public.grupos_inspecao add column if not exists reclassificado_em timestamptz;
@@ -35,7 +35,8 @@ grant execute on function public.sgq_plano_reclassificacao(integer,text) to auth
 create or replace function public.sgq_reclassificacao_bloqueio(p_id uuid)
 returns text language sql stable security invoker set search_path='' as $$
  select case
-  when i.excluido_em is not null or i.status not in ('aberta','em_andamento') then 'Inspeção concluída, cancelada ou arquivada: requer retificação supervisionada.'
+  when i.excluido_em is not null or i.status='cancelada' then 'Inspeção arquivada.'
+  when i.status='concluida' then 'Resultado anterior preservado no histórico; confirme novamente após a correção.'
   when coalesce(i.total_inspecionado,0)<>0 or coalesce(i.total_conforme,0)<>0 or coalesce(i.total_nao_conforme,0)<>0
     or coalesce(i.resultado,'pendente')<>'pendente' or i.dimensionais_finalizados is true or i.testes_finalizados is true
     or i.concluida_em is not null or i.documento_gerado_em is not null or i.retencao_decisao is not null
@@ -51,7 +52,7 @@ returns text language sql stable security invoker set search_path='' as $$
     or exists(select 1 from public.amostras where inspecao_id=i.id or grupo_inspecao_id=i.grupo_inspecao_id)
     or exists(select 1 from public.laudos where inspecao_id=i.id)
     or exists(select 1 from public.sgq_documento_integracoes where inspecao_id=i.id)
-   then 'Há registros de execução, evidências, retenção ou laudo. Atribuição e revalidação precisam ser revisadas; nada será removido.'
+   then 'Há registros anteriores. Confira as fotos e revalide a amostragem e os resultados após a correção.'
   else null end
  from public.inspecoes i where i.id=p_id
 $$;
@@ -92,6 +93,7 @@ begin
     'entradas',coalesce((select jsonb_agg(jsonb_build_object(
        'id',i.id,'entrada',g.subprocesso_codigo,'tipo',g.tipo,'status',i.status,'nf',g.nota_fiscal,
        'it',i.it_versao_id,'nivel',i.nivel_inspecao,'bloqueio',public.sgq_reclassificacao_bloqueio(i.id),
+       'fotos',coalesce((select jsonb_agg(jsonb_build_object('id',f.id,'legenda',f.legenda,'storage_path',f.storage_path) order by f.criado_em,f.id) from public.inspecao_fotos f where f.inspecao_id=i.id and f.excluido_em is null),'[]'::jsonb),
        'skus',coalesce((select jsonb_agg(jsonb_build_object('sku',p.sku,'nome',p.nome,'quantidade',x.quantidade,'unidades',l.unidades_por_conjunto) order by p.sku)
              from public.grupo_inspecao_itens l join public.processo_itens x on x.id=l.processo_item_id
              join public.produtos p on p.id=x.produto_id where l.grupo_inspecao_id=g.id),'[]'::jsonb))
@@ -136,13 +138,14 @@ begin
  end if;
  select public.sgq_reclassificacao_bloqueio(id) into v_block from unnest(v_ids) id
   where public.sgq_reclassificacao_bloqueio(id) is not null limit 1;
- if v_block is not null then raise exception '%',v_block; end if;
+ -- Existing evidence is not a blocker. The original inspection and its data are archived;
+ -- new classifications require independent validation and only explicitly selected photos are reused.
  perform 1 from public.grupo_inspecao_itens where grupo_inspecao_id=any(v_groups) order by id for update;
  select array_agg(l.id order by l.id),array_agg(distinct l.processo_item_id order by l.processo_item_id),count(*)
   into v_links,v_items,v_count from public.grupo_inspecao_itens l where l.grupo_inspecao_id=any(v_groups);
  if v_count<2 or v_count<>cardinality(v_items) then raise exception 'Os vínculos dos produtos precisam de revisão.'; end if;
  perform 1 from public.processo_itens where id=any(v_items) order by id for update;
- if exists(select 1 from public.grupo_inspecao_itens l where l.processo_item_id=any(v_items) and not(l.grupo_inspecao_id=any(v_groups))) then
+ if exists(select 1 from public.grupo_inspecao_itens l join public.grupos_inspecao g on g.id=l.grupo_inspecao_id where l.processo_item_id=any(v_items) and not(l.grupo_inspecao_id=any(v_groups)) and g.reclassificado_em is null) then
   raise exception 'Há itens compartilhados por outra entrada; não é seguro alterar automaticamente.';
  end if;
  if exists(select 1 from public.processo_itens x left join public.produtos p on p.id=x.produto_id
@@ -174,7 +177,8 @@ begin
   end loop;
  end if;
  select coalesce(array_agg(subprocesso_codigo) filter(where subprocesso_codigo is not null),'{}'),coalesce(array_agg(codigo),'{}')
- into v_subs,v_codes from public.grupos_inspecao where processo_id=v_process.id;
+ into v_subs,v_codes from public.grupos_inspecao where processo_id=v_process.id and not(id=any(v_groups));
+ v_subs:=array_append(v_subs,v_group.subprocesso_codigo);v_codes:=array_append(v_codes,v_group.codigo);
  if v_group.subprocesso_codigo is null then raise exception 'A entrada original precisa de uma letra de subprocesso.'; end if;
  -- The original entry is retained as the first destination. Additional letters are allocated only if needed.
  select upper(btrim(p.sku)) into v_anchor_sku from public.processo_itens x join public.produtos p on p.id=x.produto_id
@@ -207,15 +211,23 @@ begin
     'links',to_jsonb(v_target_links),'primeiro_item',v_first_item,'it',v_it,'nivel',v_level,'plano',v_info,
     'caixas_recebidas',v_boxes,'caixas_avaliar',v_eval));
  end loop;
+ -- Validate the photo-to-SKU mapping. Each original photo may be reused once only.
+ if exists(select 1 from jsonb_each(coalesce(p_unidades,'{}'::jsonb)) k where k.key like 'foto:%' and (k.value<>'1'::jsonb or not exists(select 1 from public.inspecao_fotos f where f.inspecao_id=any(v_ids) and f.excluido_em is null and k.key='foto:'||f.id::text||':'||case when p_modo='agrupar' then 'KIT' else split_part(k.key,':',3) end and (p_modo='agrupar' or split_part(k.key,':',3)=any(v_skus))))) then raise exception 'A seleção de fotos mudou. Confira as evidências novamente.'; end if;
+ if exists(select 1 from jsonb_each(coalesce(p_unidades,'{}'::jsonb)) k where k.key like 'foto:%' group by split_part(k.key,':',2) having count(*)>1) then raise exception 'Cada foto deve pertencer a apenas uma nova entrada.'; end if;
+ perform 1 from public.inspecao_fotos where inspecao_id=any(v_ids) for update;
  v_snapshot:=jsonb_build_object('processo',to_jsonb(v_process),
   'inspecoes',(select jsonb_agg(to_jsonb(i) order by i.id) from public.inspecoes i where i.id=any(v_ids)),
   'grupos',(select jsonb_agg(to_jsonb(g) order by g.id) from public.grupos_inspecao g where g.id=any(v_groups)),
   'itens',(select jsonb_agg(to_jsonb(x) order by x.id) from public.processo_itens x where x.id=any(v_items)),
-  'vinculos',(select jsonb_agg(to_jsonb(l) order by l.id) from public.grupo_inspecao_itens l where l.id=any(v_links)));
+  'vinculos',(select jsonb_agg(to_jsonb(l) order by l.id) from public.grupo_inspecao_itens l where l.id=any(v_links)),
+  'fotos',(select jsonb_agg(to_jsonb(f) order by f.id) from public.inspecao_fotos f where f.inspecao_id=any(v_ids)),
+  'verificacoes',(select jsonb_agg(to_jsonb(r) order by r.id) from public.inspecao_checklist_resultados r where r.inspecao_id=any(v_ids)),
+  'dimensionais',(select jsonb_agg(to_jsonb(r) order by r.id) from public.inspecao_dimensionais r where r.inspecao_id=any(v_ids)),
+  'testes',(select jsonb_agg(to_jsonb(r) order by r.id) from public.inspecao_testes_resultados r where r.inspecao_id=any(v_ids)));
  v_signature:=md5(jsonb_build_object('antes',v_snapshot,'plano',v_plan,'modo',p_modo,'unidades',p_unidades)::text);
  if p_confirmacao is null then
   return jsonb_build_object('ok',true,'confirmacao',v_signature,'fst',v_process.codigo,'modo',p_modo,'destinos',v_plan,
-    'originais',to_jsonb(v_ids),'aviso','Dados de cadastro serão reaproveitados. A amostragem será recalculada. Nenhuma evidência será apagada.');
+    'originais',to_jsonb(v_ids),'aviso',case when v_block is not null then 'Os registros anteriores ficam no histórico. Somente as fotos selecionadas serão reutilizadas. A amostragem e os resultados devem ser revalidados.' else 'Os dados de cadastro serão reaproveitados e a amostragem recalculada.' end);
  end if;
  if p_confirmacao<>v_signature then raise exception 'O cadastro mudou depois da prévia. Gere uma nova prévia.'; end if;
  if nullif(btrim(p_motivo),'') is null then raise exception 'Informe o motivo da correção.'; end if;
@@ -225,23 +237,18 @@ begin
   where id=any(v_ids);
  get diagnostics v_total=row_count;
  if v_total<>cardinality(v_ids) then raise exception 'Não foi possível preservar todas as inspeções originais.'; end if;
+ -- Preserve the complete historical group and item links; release its operational code/letter.
+ update public.grupos_inspecao set status='cancelado',reclassificado_em=now(),codigo='H-'||id::text,subprocesso_codigo=null where id=any(v_groups);
  v_num:=0;
  for v_target in select value from jsonb_array_elements(v_plan) loop
   v_num:=v_num+1;
-  if v_num=1 then
-   v_group_id:=v_group.id;
-   update public.grupos_inspecao set tipo=case p_modo when 'agrupar' then 'kit_componentes' else 'individual' end,
-    nome=v_target->>'nome',tamanho_lote_estatistico=(v_target->'plano'->>'lote')::integer,status='em_inspecao'
-    where id=v_group_id;
-  else
-   insert into public.grupos_inspecao(processo_id,codigo,subprocesso_codigo,nome,tipo,tamanho_lote_estatistico,status,nota_fiscal,origem,transporte,chegada_cd)
-   values(v_process.id,v_target->>'codigo',v_target->>'entrada',v_target->>'nome','individual',(v_target->'plano'->>'lote')::integer,
-     'em_inspecao',v_group.nota_fiscal,v_group.origem,v_group.transporte,v_group.chegada_cd) returning id into v_group_id;
-  end if;
+  insert into public.grupos_inspecao(processo_id,codigo,subprocesso_codigo,nome,tipo,tamanho_lote_estatistico,status,nota_fiscal,origem,transporte,chegada_cd,relatorio_consolidado)
+   values(v_process.id,v_target->>'codigo',v_target->>'entrada',v_target->>'nome',case p_modo when 'agrupar' then 'kit_componentes' else 'individual' end,(v_target->'plano'->>'lote')::integer,
+     'em_inspecao',v_group.nota_fiscal,v_group.origem,v_group.transporte,v_group.chegada_cd,v_group.relatorio_consolidado) returning id into v_group_id;
   select array_agg(value::uuid) into v_target_links from jsonb_array_elements_text(v_target->'links');
-  update public.grupo_inspecao_itens l set grupo_inspecao_id=v_group_id,quantidade_componente=x.quantidade,
-    unidades_por_conjunto=case p_modo when 'agrupar' then (p_unidades->>upper(btrim(p.sku)))::numeric else 1 end
-   from public.processo_itens x join public.produtos p on p.id=x.produto_id where l.id=any(v_target_links) and l.processo_item_id=x.id;
+  insert into public.grupo_inspecao_itens(grupo_inspecao_id,processo_item_id,quantidade_componente,unidades_por_conjunto,papel)
+   select v_group_id,l.processo_item_id,x.quantidade,case p_modo when 'agrupar' then (p_unidades->>upper(btrim(p.sku)))::numeric else 1 end,l.papel
+   from public.grupo_inspecao_itens l join public.processo_itens x on x.id=l.processo_item_id join public.produtos p on p.id=x.produto_id where l.id=any(v_target_links);
   get diagnostics v_total=row_count;
   if v_total<>cardinality(v_target_links) then raise exception 'Falha ao reaproveitar os itens; operação revertida.'; end if;
   update public.grupo_inspecao_its set principal=false where grupo_inspecao_id=v_group_id and principal;
@@ -260,15 +267,17 @@ begin
     v_ins.observacao_interna,jsonb_build_object('fonte','backend_dotnet','regra_caixas','informada_por_item','versao','2026-10',
      'modo_teste',true,'somente_it_obrigatoria',true,'modelo_inspecao',case p_modo when 'agrupar' then 'conjunto' else 'individual' end,
      'reclassificacao_origem',to_jsonb(v_ids),'reclassificacao',v_signature));
+  insert into public.inspecao_fotos(inspecao_id,storage_path,legenda,criado_em)
+    select v_new_id,f.storage_path,f.legenda,f.criado_em from public.inspecao_fotos f where f.inspecao_id=any(v_ids) and f.excluido_em is null
+      and p_unidades->('foto:'||f.id::text||':'||case when p_modo='agrupar' then 'KIT' else v_target->>'sku' end)='1'::jsonb;
   v_new_ids:=array_append(v_new_ids,v_new_id);
  end loop;
- update public.grupos_inspecao set status='cancelado',reclassificado_em=now() where id=any(v_groups) and id<>v_group.id;
  update public.processos set status='em_inspecao',atualizado_em=now() where id=v_process.id;
  v_previous:=jsonb_build_object('ok',true,'fst',v_process.codigo,'modo',p_modo,'originais',to_jsonb(v_ids),
   'novas',to_jsonb(v_new_ids),'destinos',v_plan);
  insert into public.audit_log(usuario_id,entidade,entidade_id,acao,dados)
  values(v_actor,'processos',v_process.id::text,'reclassificacao_skus',
-  jsonb_build_object('confirmacao',v_signature,'motivo',left(btrim(p_motivo),2000),'antes',v_snapshot,'resultado',v_previous));
+  jsonb_build_object('confirmacao',v_signature,'motivo',left(btrim(p_motivo),2000),'antes',v_snapshot,'fotos_selecionadas',p_unidades,'resultado',v_previous));
  return v_previous;
 end;
 $fn$;
