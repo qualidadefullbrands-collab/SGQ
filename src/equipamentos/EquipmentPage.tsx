@@ -99,7 +99,7 @@ export default function EquipmentPage({canManage,equipments,setEquipments,busy,r
     <label key={name}>{label}<input type={opts?.type||'text'} placeholder={opts?.placeholder} value={String(editing?.[name]??'')} onChange={e=>setEditing(old=>({...old,[name]:e.target.value||null}))}/></label>
   )
   return <section className="workspace equipment-page">
-    <div className="page-title"><div><span className="eyebrow">PATRIMÔNIO · CONTROLE METROLÓGICO</span><h1>Equipamentos e instrumentos</h1><p>Disponibilidade, verificações, calibrações e manutenção em um só lugar.</p></div>
+    <div className="page-title"><div><span className="eyebrow">PATRIMÔNIO · CONTROLE METROLÓGICO</span><h1>Equipamentos</h1></div>
       <div className="row-actions"><button className="secondary" type="button" disabled={busy} onClick={()=>void refresh()}><RefreshCw size={16}/> Atualizar</button>{canManage&&<button className="primary" type="button" onClick={()=>setEditing(blank())}><Plus size={17}/> Cadastrar equipamento</button>}</div></div>
     {notice&&<div className="alert success" role="status">{notice}</div>}
     {failure&&<div className="alert error" role="alert">{failure}</div>}
@@ -116,7 +116,7 @@ export default function EquipmentPage({canManage,equipments,setEquipments,busy,r
       </button>)}
     </div>
     <div className="equipment-toolbar"><SlidersHorizontal size={17}/><input aria-label="Buscar equipamentos" placeholder="Buscar por código, nome, local ou número de série" value={search} onChange={e=>setSearch(e.target.value)}/></div>
-    {!equipments.length&&<div className="panel section-card"><h2>Cadastro preparado</h2><p>A base está vazia. Cadastre instrumentos manualmente ou importe os registros da planilha quando ela estiver acessível. Nenhum equipamento foi inventado.</p></div>}
+    {!equipments.length&&<div className="panel section-card"><h2>Nenhum equipamento cadastrado</h2><p>Cadastre ou importe seus equipamentos.</p></div>}
     <div className="equipment-active-filter">{equipmentFilter==='todos'?'Todos os equipamentos':equipmentFilter==='ativos'?'Equipamentos ativos':equipmentFilter==='vencidos'?'Calibração pendente ou vencida':'Vencimento nos próximos 30 dias'} · {shown.length} resultado(s)</div>
     <div className="equipment-list">
       {shown.map(e=>{
