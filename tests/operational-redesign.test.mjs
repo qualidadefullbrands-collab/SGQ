@@ -21,3 +21,10 @@ test('official theme includes accessible type and responsive one-column queue',(
  assert.match(app,/profileUserId!==userId/)
  assert.match(app,/OfficialWordWorkspace/)
 })
+
+test('status colors cover the entire process and entry cards, not only labels',()=>{
+ assert.equal((board.match(/data-process-tone=\{tone\}/g)||[]).length,2)
+ assert.match(css, /\[data-process-tone="approved"\]\{--process-outline:#19763e/)
+ assert.match(css, /\[data-process-tone="rejected"\]\{--process-outline:#b42331/)
+ assert.match(css, /:is\(article\.sgq-process-node,section\.sgq-subprocess-node\)\[data-process-tone\]\{\s*border:4px solid var\(--process-outline\)!important/)
+})
