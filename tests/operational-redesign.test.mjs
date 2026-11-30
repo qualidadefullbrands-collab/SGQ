@@ -10,7 +10,10 @@ test('official queue has a concise row, direct open action and progressive detai
  assert.match(board,/sgq-queue-identity[^>]+onClick=\{\(\)=>onOpen\(item.id\)\}/)
  assert.match(board,/<details className="sgq-queue-more">/)
  assert.match(board,/moveAction=\{canMove&&onMove/)
- assert.match(board,/onReuseProcess=\{onReuseProcess\}/)
+ assert.doesNotMatch(board,/onReuseProcess=\{onReuseProcess\}/)
+ assert.match(board,/onClick=\{\(\)=>onReuseProcess\(process\.id\)\}/)
+ assert.match(app,/if\(existingFstPrompt\|\|processLookupBusy\)return/)
+ assert.match(app,/void lookupFstClient\(inspection\.codigo\)/)
  assert.match(board,/setWorkFilter\('todas'\)/)
 })
 test('official theme includes accessible type and responsive one-column queue',()=>{
