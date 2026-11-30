@@ -23,3 +23,14 @@ test('reclassification preserves evidence and excludes only replaced groups from
  assert.match(sql,/antes',v_snapshot/)
  assert.equal((word.match(/"reclassificado_em":"is.null"/g)||[]).length,2)
 })
+
+test('existing evidence is reviewed rather than blocking classification',()=>{
+ assert.doesNotMatch(ui,/Reclassificação automática bloqueada|!anchor\.bloqueio/)
+ assert.match(ui,/Manter no histórico/)
+ assert.match(ui,/photoTargets\[p.id\]/)
+ assert.doesNotMatch(sql,/if v_block is not null then raise exception/)
+ assert.match(sql,/insert into public.grupo_inspecao_itens/)
+ assert.match(sql,/insert into public.inspecao_fotos/)
+ assert.match(sql,/fotos_selecionadas/)
+ assert.match(sql,/reclassificado_em=now\(\),codigo='H-'\|\|id::text/)
+})
