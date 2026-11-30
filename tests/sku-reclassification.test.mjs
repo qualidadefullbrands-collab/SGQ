@@ -4,7 +4,8 @@ import {readFileSync} from 'node:fs'
 const source=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
 const app=source('src/App.tsx'),api=source('backend/Sgq.Api/Program.cs'),sql=source('supabase/sql/sgq_reclassificar_inspecao.sql'),word=source('server/app.py'),ui=source('src/components/SkuReclassification.tsx')
 test('existing inspection opens dedicated reclassification with an explicit preview',()=>{
- assert.match(app,/onReclassify=\{id=>\{setError\(''\);setReclassifyingId\(id\)\}\}/)
+ assert.match(app,/function changeEditClassification\(\)/)
+ assert.match(app,/setReclassifyingId\(editEntryId\)/)
  assert.match(app,/<SkuReclassification inspectionId=\{reclassifyingId\}/)
  assert.match(app,/showRetention=\{RETENTION_ENABLED\}/)
  assert.match(app,/const RETENTION_ENABLED=false/)
