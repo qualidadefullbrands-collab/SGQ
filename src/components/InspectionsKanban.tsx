@@ -54,6 +54,8 @@ type Props={
   onCreate:()=>void
   onReuseProcess:(id:string)=>void
   onEditProcess:(id:string)=>void
+  onEditInspection?:(id:string)=>void
+  onReclassify?:(id:string)=>void
   onDeleteProcess:(id:string)=>void
   onDeleteInspection:(id:string)=>void
   formatFst:(value:string|null|undefined)=>string
@@ -105,7 +107,7 @@ function InspectionMenu({inspection,process,canDelete,deletingProcessId,onReuseP
 export default function InspectionsKanban({
   inspections,processes,canDelete,deletingProcessId,canMove=false,movingInspectionId=null,onMove,
   mode='page',initialView='processos',externalQuery,focusProcessId=null,onViewAll,onOpen,onCreate,onReuseProcess,onEditProcess,
-  onDeleteProcess,onDeleteInspection,formatFst,itemLinks=[],itemLinksLoading=false
+  onDeleteProcess,onDeleteInspection,onEditInspection,onReclassify,formatFst,itemLinks=[],itemLinksLoading=false
 }:Props){
   const [query,setQuery]=useState('')
   const [view,setView]=useState<'processos'|'kanban'>(initialView)
@@ -181,6 +183,8 @@ export default function InspectionsKanban({
     ].join(' '))
     return {process,subprocesses,searchable,inspectionCount:own.length,
       allCompleted:own.length>0&&own.every(item=>item.status==='concluida'),
+      rejected:own.some(item=>item.status==='concluida'&&item.resultado==='reprovado'),
+      approved:own.length>0&&own.every(item=>item.status==='concluida'&&item.resultado==='aprovado'),
       anyStarted:own.some(item=>item.status==='em_andamento')}
   }).filter(entry=>!search||entry.searchable.includes(search))
     .sort((a,b)=>Number(b.process.id===focusProcessId)-Number(a.process.id===focusProcessId)),
@@ -223,21 +227,22 @@ export default function InspectionsKanban({
         const processLabel=formatFst(process.codigo)
         const expanded=search.length>0||expandedProcessId===process.id||
           (expandedProcessId===null&&process.id===focusProcessId)
-        const progressLabel=entry.allCompleted?'Concluído':entry.anyStarted?'Em andamento':'Não iniciado'
-        return <article className="sgq-process-node" key={process.id}>
+        const progressLabel=entry.rejected?'Reprovado':entry.approved?'Aprovado':entry.allCompleted?'Concluído':entry.anyStarted?'Em andamento':'Não iniciado'
+        const tone=entry.rejected?'rejected':entry.approved?'approved':entry.anyStarted?'active':'pending'
+        return <article className={"sgq-process-node sgq-process-"+tone} key={process.id}>
           <div className="sgq-process-node-heading">
             <button type="button" className="sgq-process-node-toggle" onClick={()=>setExpandedProcessId(expanded?'':process.id)} aria-expanded={expanded} aria-controls={'sgq-process-children-'+process.id}>
               <ChevronRight size={18} className={expanded?'is-expanded':''}/>
               <span className="sgq-process-node-identity">
                 <span className="sgq-process-identity-head"><strong>{processLabel}</strong>
-                  <small className="sgq-process-arrival">Chegada ao CD: {formatArrival(process.chegada_cd)}</small></span>
+                  </span>
                 <span>{process.cliente||'Cliente não informado'}</span>
               </span>
             </button>
             <div className="sgq-process-node-summary"><span>{entry.subprocesses.length} entrada(s)</span><span className={'sgq-process-status '+(entry.allCompleted?'is-complete':'')}>{progressLabel}</span></div>
             <div className="sgq-process-node-actions">
-              <button type="button" onClick={()=>onReuseProcess(process.id)}><Plus size={15}/> Nova entrada</button>
-              <button type="button" onClick={()=>onEditProcess(process.id)}><Edit3 size={15}/> Editar processo</button>
+              {canMove&&<><button type="button" onClick={()=>onReuseProcess(process.id)}><Plus size={18}/> Nova entrada</button>
+              <button type="button" className="sgq-edit-process-button" onClick={()=>onEditProcess(process.id)}><Edit3 size={18}/> Editar FST</button></>}
               {canDelete&&<button type="button" className="sgq-process-danger" disabled={deletingProcessId!==null} onClick={()=>onDeleteProcess(process.id)} title={'Excluir '+processLabel}><Trash2 size={15}/></button>}
             </div>
           </div>
@@ -249,7 +254,10 @@ export default function InspectionsKanban({
               const groupType=groupTypeById.get(sub.key)||sub.items[0]?.grupos_inspecao?.tipo||'individual'
               const isKit=groupType==='kit_componentes'
               const needsReview=products.length>1&&!isKit
-              return <section className="sgq-subprocess-node" key={sub.key}>
+              const rejected=sub.items.some(i=>i.status==='concluida'&&i.resultado==='reprovado')
+              const approved=done&&sub.items.every(i=>i.resultado==='aprovado')
+              const tone=rejected?'rejected':approved?'approved':started?'active':'pending'
+              return <section className={"sgq-subprocess-node sgq-process-"+tone} key={sub.key}>
                 <div className="sgq-subprocess-node-heading">
                   <span className="sgq-subprocess-letter">{sub.letter||'—'}</span>
                   <div className="sgq-subprocess-node-name">
@@ -259,14 +267,16 @@ export default function InspectionsKanban({
                         :<span>{itemLinksLoading?'Carregando SKUs…':'SKUs não vinculados'}</span>}
                     </div>
                   </div>
-                  <span className="sgq-subprocess-invoice">{sub.invoice?'NF '+sub.invoice:'NF não informada'}</span>
-                  <span className={'sgq-kit-type '+(isKit?'is-kit':needsReview?'needs-review':'')}>{needsReview?<><AlertTriangle size={13}/> Revisar SKUs</>:isKit?<><Package size={13}/> Conjunto</>:<><Package size={13}/> Produto</>}</span>
-                  <span className={'sgq-process-status '+(done?'is-complete':'')}>{done?'Concluída':started?'Em andamento':'Não iniciada'}</span>
+                  <span className="sgq-subprocess-invoice">{sub.invoice?'NF '+sub.invoice:'NF não informada'}{sub.arrival&&<small className="sgq-entry-arrival">Chegada: {formatArrival(sub.arrival)}</small>}</span>
+                  <span className={'sgq-kit-type '+(isKit?'is-kit':needsReview?'needs-review':'')}>{needsReview?<><AlertTriangle size={13}/> Revisar SKUs</>:isKit?<><Package size={13}/> Kit</>:<><Package size={13}/> Independente</>}</span>
+                  <span className={'sgq-process-status '+(done?'is-complete':'')}>{rejected?'Reprovada':approved?'Aprovada':done?'Concluída':started?'Em andamento':'Não iniciada'}</span>
                 </div>
                 {sub.items.map(item=><div className="sgq-subprocess-inspection" key={item.id}>
-                  <span className="sgq-subprocess-inspection-number">Inspeção</span>
-                  <span>{item.status==='concluida'?(item.resultado==='aprovado'?'Aprovado':item.resultado==='reprovado'?'Reprovado':'Concluída'):item.status==='em_andamento'?'Em andamento':'Não iniciada'}</span>
-                  <button type="button" onClick={()=>onOpen(item.id)}>{item.status==='concluida'?<CheckCircle2 size={15}/>:<ChevronRight size={15}/>} Abrir inspeção</button>
+                  <div className="sgq-entry-actions">
+                  {canMove&&onEditInspection&&<button type="button" onClick={()=>onEditInspection(item.id)}><Edit3 size={17}/> Editar entrada</button>}
+                  {canMove&&onReclassify&&<button type="button" onClick={()=>onReclassify(item.id)}><Package size={17}/> Alterar classificação</button>}
+                  </div>
+                  <button type="button" className="sgq-open-entry" onClick={()=>onOpen(item.id)}>{item.status==='concluida'?<CheckCircle2 size={15}/>:<ChevronRight size={15}/>} Abrir inspeção</button>
                 </div>)}
               </section>
             })}
