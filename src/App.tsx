@@ -4242,7 +4242,7 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
               onCheck={()=>void refreshWordStatus()}
               onGenerate={()=>void downloadInspectionWord()}
             /></details>
-          )
+          )}
           <InspectionJourney
             activeStage={activeStage}
             onSelectStage={selectInspectionStage}
