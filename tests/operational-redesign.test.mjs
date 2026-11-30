@@ -28,3 +28,9 @@ test('status colors cover the entire process and entry cards, not only labels',(
  assert.match(css, /\[data-process-tone="rejected"\]\{--process-outline:#ce7780/)
  assert.match(css, /:is\(article\.sgq-process-node,section\.sgq-subprocess-node\)\[data-process-tone\]\{\s*border:1px solid var\(--process-outline\)!important/)
 })
+
+test('pending processes precede completed processes and arrival is visible without expansion',()=>{
+ assert.match(board,/Number\(a.allCompleted\)-Number\(b.allCompleted\)/)
+ assert.match(board,/sgq-process-date[^>]*>\{entry.arrivalCount/)
+ assert.match(css,/width:min\(1120px,calc\(100vw - 48px\)\)!important/)
+})
