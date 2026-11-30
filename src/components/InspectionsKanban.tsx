@@ -110,6 +110,7 @@ export default function InspectionsKanban({
   const [expandedProcessId,setExpandedProcessId]=useState<string|null>(null)
   const [shownByLane,setShownByLane]=useState<Record<string,number>>({})
   const [workFilter,setWorkFilter]=useState<'pendentes'|'em_andamento'|'aberta'|'concluida'|'todas'>('pendentes')
+  const isPage=mode==='page'
   const pageSize=mode==='panel'?8:24
   const effectiveQuery=workspaceQuery(mode,query,externalQuery)
   const search=normalized(effectiveQuery)
@@ -142,7 +143,7 @@ export default function InspectionsKanban({
       const linked=group?.processos
       const products=linkedItemsByGroup.get(group?.id??'')||[]
       return normalized([
-        item.numero,group?.nome,process?.codigo,linked?.codigo,group?.subprocesso_codigo,
+        item.numero,group?.nome,process?.codigo,linked?.codigo,formatFst(process?.codigo??linked?.codigo),group?.subprocesso_codigo,group?.subprocesso_codigo?formatFst(process?.codigo??linked?.codigo)+'-'+group.subprocesso_codigo:'',
         group?.nota_fiscal,group?.chegada_cd,process?.cliente,linked?.cliente,
         process?.nota_fiscal,linked?.nota_fiscal,
         ...products.flatMap(x=>[x.sku,x.descricao])
@@ -200,8 +201,8 @@ export default function InspectionsKanban({
   return <section className={'workspace sgq-kanban-page '+(mode==='panel'?'sgq-kanban-embedded':'')} aria-label="Inspeções">
     <header className="sgq-kanban-toolbar">
       <div className="sgq-kanban-title">
-        {mode==='panel'?<h2>Inspeções</h2>:<><h1>{view==='processos'?'Processos':'Central de inspeções'}</h1><p>{view==='processos'?'Entradas e dados de cada FST.':'Retome as inspeções em andamento ou escolha o próximo trabalho da fila.'}</p></>}
-        <span className="sgq-kanban-total">{mode==='panel'?inspections.filter(i=>i.status!=='cancelada').length:view==='processos'?processTree.length:workCounts[workFilter]}</span>
+        {mode==='panel'?<h2>Inspeções</h2>:<><h1>{view==='processos'?'Processos':'Central de inspeções'}</h1></>}
+        {mode==='panel'&&<span className="sgq-kanban-total">{inspections.filter(i=>i.status!=='cancelada').length}</span>}
       </div>
       {mode==='panel'?<button type="button" className="secondary small" onClick={onViewAll}>Ver todas</button>:
       <div className="sgq-kanban-tools">
@@ -219,7 +220,7 @@ export default function InspectionsKanban({
         const process=entry.process
         const processLabel=formatFst(process.codigo)
         const expanded=search.length>0||expandedProcessId===process.id||
-          (expandedProcessId===null&&process.id===(focusProcessId||processTree[0]?.process.id))
+          (expandedProcessId===null&&process.id===focusProcessId)
         const progressLabel=entry.allCompleted?'Concluído':entry.anyStarted?'Em andamento':'Não iniciado'
         return <article className="sgq-process-node" key={process.id}>
           <div className="sgq-process-node-heading">
@@ -275,7 +276,7 @@ export default function InspectionsKanban({
     </section>}
 
     {mode==='page'&&view==='kanban'&&<div className="sgq-work-filters" role="group" aria-label="Filtrar fila de inspeções">
-      {([{id:'pendentes',label:'Fila de trabalho'},{id:'em_andamento',label:'Em andamento'},{id:'aberta',label:'A iniciar'},{id:'concluida',label:'Histórico'},{id:'todas',label:'Todas'}] as const).map(filter=><button key={filter.id} type="button" aria-pressed={workFilter===filter.id} onClick={()=>{setWorkFilter(filter.id);setShownByLane({})}}><span>{filter.label}</span><strong>{workCounts[filter.id]}</strong></button>)}
+      {([{id:'pendentes',label:'Pendentes'},{id:'em_andamento',label:'Em andamento'},{id:'aberta',label:'A iniciar'},{id:'concluida',label:'Concluídas'},{id:'todas',label:'Todas'}] as const).map(filter=><button key={filter.id} type="button" aria-pressed={workFilter===filter.id} onClick={()=>{setWorkFilter(filter.id);setShownByLane({})}}><span>{filter.label}</span><strong>{workCounts[filter.id]}</strong></button>)}
     </div>}
     {(mode==='panel'||view==='kanban')&&<div className={'sgq-kanban-board '+(mode==='page'?'sgq-work-list':'')} aria-label={mode==='page'?'Lista de trabalho de inspeções':'Quadro Kanban de inspeções'}>
       {displayColumns.map(column=><section id={'sgq-kanban-lane-'+column.status} className={'sgq-kanban-lane tone-'+column.tone} key={column.status} aria-label={column.label}>
@@ -298,6 +299,34 @@ export default function InspectionsKanban({
             const done=item.status==='concluida'
             const active=item.status==='em_andamento'
             const result=item.resultado==='aprovado'?'Aprovada':item.resultado==='reprovado'?'Reprovada':null
+            if(isPage)return <article className="sgq-kanban-card sgq-queue-row" key={item.id}>
+              <button type="button" className="sgq-queue-identity" onClick={()=>onOpen(item.id)}>
+                <strong>{processCode||'FST não informado'}{entryCode!=='—'?' · '+entryCode:''}</strong>
+                <span>{client||'Cliente não informado'}</span>
+              </button>
+              <div className="sgq-queue-product">
+                {products.length>0?<><strong>{products[0].sku||products[0].descricao}</strong>{products[0].sku&&products[0].descricao&&<span title={products[0].descricao}>{products[0].descricao}</span>}</>:<span>{itemLinksLoading?'Carregando SKUs…':'Sem SKU vinculado'}</span>}
+                {(products.length>1||group?.nota_fiscal||group?.chegada_cd||needsReview)&&<details className="sgq-queue-more">
+                  <summary>{products.length>1?'Ver '+products.length+' SKUs':'Detalhes'}{needsReview?' · Revisar SKUs':''}</summary>
+                  <div className="sgq-queue-more-body">
+                    {products.length>1&&products.map((p,i)=><div key={p.sku+'-'+i}><b>{p.sku}</b> {p.descricao}</div>)}
+                    {isKit&&<div>Kit / conjunto</div>}
+                    {group?.nota_fiscal&&<div>NF {group.nota_fiscal}</div>}
+                    {group?.chegada_cd&&<div>Chegada {formatArrival(group.chegada_cd)}</div>}
+                  </div>
+                </details>}
+              </div>
+              <div className="sgq-queue-status">
+                <span className={'sgq-queue-status-label '+(done?'is-done':active?'is-active':'is-pending')}>{result|| (done?'Concluída':active?'Em andamento':item.status==='aberta'?'A iniciar':item.status)}</span>
+                {(active||done)&&target>0&&<div className="sgq-queue-progress"><span>{formatQuantity(inspected)} / {formatQuantity(target)}</span><div className="sgq-kanban-progress-track" role="progressbar" aria-label={'Amostragem '+processCode+'-'+entryCode} aria-valuenow={Math.round(percent)} aria-valuemin={0} aria-valuemax={100}><span style={{width:percent+'%'}}/></div></div>}
+              </div>
+              <div className="sgq-queue-actions">
+                <button className="sgq-kanban-open" type="button" onClick={()=>onOpen(item.id)}>{active?'Continuar':done?'Ver':'Abrir'} <ChevronRight size={18}/></button>
+                {canMove&&onMove&&(active||item.status==='aberta')&&<button className="sgq-kanban-move" type="button" disabled={!!movingInspectionId} onClick={()=>moveCard(item.id,active?'aberta':'em_andamento')}>{active?'Voltar à fila':'Iniciar'}</button>}
+                <InspectionMenu inspection={item} process={process} canDelete={canDelete} deletingProcessId={deletingProcessId}
+                  onReuseProcess={onReuseProcess} onEditProcess={onEditProcess} onDeleteProcess={onDeleteProcess} onDeleteInspection={onDeleteInspection}/>
+              </div>
+            </article>
             return <article className="sgq-kanban-card" key={item.id}>
               <div className="sgq-kanban-card-top">
                 <span className="sgq-kanban-fst">{processCode||'FST não informado'}</span>
