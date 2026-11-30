@@ -1,5 +1,5 @@
 import {useMemo,useState} from 'react'
-import {AlertTriangle,CheckCircle2,ChevronRight,ClipboardCheck,Copy,Edit3,MoreHorizontal,Package,Play,Plus,Search,Trash2} from 'lucide-react'
+import {AlertTriangle,CheckCircle2,ChevronRight,ClipboardCheck,Edit3,MoreHorizontal,Package,Play,Plus,Search,Trash2} from 'lucide-react'
 import {indexActiveInspections,workspaceQuery,canTransitionInspection,workQueue,workQueueCounts} from '../lib/inspection-board.mjs'
 import './InspectionsKanban.css'
 
@@ -79,12 +79,11 @@ function normalized(value:unknown){
 function formatQuantity(value:number){
   return Math.max(0,Math.floor(Number(value)||0)).toLocaleString('pt-BR')
 }
-function InspectionMenu({inspection,process,canDelete,deletingProcessId,onReuseProcess,onEditProcess,onDeleteProcess,onDeleteInspection,moveAction}:{
+function InspectionMenu({inspection,process,canDelete,deletingProcessId,onEditProcess,onDeleteProcess,onDeleteInspection,moveAction}:{
   inspection:Inspection
   process:Process|undefined
   canDelete:boolean
   deletingProcessId:string|null
-  onReuseProcess:(id:string)=>void
   onEditProcess:(id:string)=>void
   onDeleteProcess:(id:string)=>void
   onDeleteInspection:(id:string)=>void
@@ -96,7 +95,6 @@ function InspectionMenu({inspection,process,canDelete,deletingProcessId,onReuseP
     <summary title="Ações da inspeção" aria-label={'Ações de '+fst}><MoreHorizontal size={18}/></summary>
     <div className="sgq-kanban-actions-menu">
       {moveAction&&<button type="button" disabled={moveAction.disabled} onClick={moveAction.run}><Play size={16}/> {moveAction.label}</button>}
-      {process&&<button type="button" onClick={()=>onReuseProcess(process.id)}><Copy size={15}/> Nova entrada</button>}
       {process&&<button type="button" onClick={()=>onEditProcess(process.id)}><Edit3 size={15}/> Editar processo</button>}
       {canDelete&&<button type="button" className="danger-item" onClick={()=>onDeleteInspection(inspection.id)}><Trash2 size={15}/> Excluir inspeção</button>}
       {canDelete&&process&&<button type="button" className="danger-item" disabled={deletingProcessId!==null} onClick={()=>onDeleteProcess(process.id)}><Trash2 size={15}/> {deletingProcessId===process.id?'Excluindo…':'Excluir processo'}</button>}
@@ -244,8 +242,7 @@ export default function InspectionsKanban({
             </button>
             <div className="sgq-process-node-summary"><span>{entry.subprocesses.length} entrada(s)</span><span className={'sgq-process-status '+(entry.allCompleted?'is-complete':'')}>{entry.allCompleted?progressLabel:entry.anyStarted?'Em andamento':'Pendente'}</span></div>
             <div className="sgq-process-node-actions">
-              {canMove&&<><button type="button" onClick={()=>onReuseProcess(process.id)}><Plus size={18}/> Nova entrada</button>
-              <button type="button" className="sgq-edit-process-button" onClick={()=>onEditProcess(process.id)}><Edit3 size={18}/> Editar processo</button></>}
+              {canMove&&<button type="button" className="sgq-edit-process-button" onClick={()=>onEditProcess(process.id)}><Edit3 size={18}/> Editar processo</button>}
               {canDelete&&<button type="button" className="sgq-process-danger" disabled={deletingProcessId!==null} onClick={()=>onDeleteProcess(process.id)} title={'Excluir '+processLabel}><Trash2 size={15}/></button>}
             </div>
           </div>
@@ -282,7 +279,7 @@ export default function InspectionsKanban({
                 </div>)}
               </section>
             })}
-            {!entry.subprocesses.length&&<div className="sgq-process-empty">Nenhuma entrada cadastrada.<button type="button" onClick={()=>onReuseProcess(process.id)}><Plus size={15}/> Adicionar entrada</button></div>}
+            {!entry.subprocesses.length&&<div className="sgq-process-empty">Nenhuma entrada cadastrada.<button type="button" onClick={()=>onReuseProcess(process.id)}><Plus size={15}/> Nova inspeção</button></div>}
           </div>}
         </article>
       })}
@@ -338,7 +335,7 @@ export default function InspectionsKanban({
                 <button className="sgq-kanban-open" type="button" onClick={()=>onOpen(item.id)}>{active?'Continuar':done?'Ver':'Abrir'} <ChevronRight size={18}/></button>
                 <InspectionMenu inspection={item} process={process} canDelete={canDelete} deletingProcessId={deletingProcessId}
                   moveAction={canMove&&onMove&&(active||item.status==='aberta')?{label:active?'Voltar para não iniciada':'Iniciar inspeção',disabled:!!movingInspectionId,run:()=>moveCard(item.id,active?'aberta':'em_andamento')}:undefined}
-                  onReuseProcess={onReuseProcess} onEditProcess={onEditProcess} onDeleteProcess={onDeleteProcess} onDeleteInspection={onDeleteInspection}/>
+                  onEditProcess={onEditProcess} onDeleteProcess={onDeleteProcess} onDeleteInspection={onDeleteInspection}/>
               </div>
             </article>
             return <article className="sgq-kanban-card" key={item.id}>
@@ -347,7 +344,7 @@ export default function InspectionsKanban({
                 <span className="sgq-kanban-entry">Entrada {entryCode}</span>
                 {mode==='page'&&<span className="sgq-work-status">{done?'Concluída':active?'Em andamento':item.status==='aberta'?'A iniciar':item.status}</span>}
                 <InspectionMenu inspection={item} process={process} canDelete={canDelete} deletingProcessId={deletingProcessId}
-                  onReuseProcess={onReuseProcess} onEditProcess={onEditProcess} onDeleteProcess={onDeleteProcess} onDeleteInspection={onDeleteInspection}/>
+                  onEditProcess={onEditProcess} onDeleteProcess={onDeleteProcess} onDeleteInspection={onDeleteInspection}/>
               </div>
               <h3 title={client||'Cliente não informado'}>{client||'Cliente não informado'}</h3>
               <div className="sgq-kanban-card-meta">
@@ -391,7 +388,7 @@ export default function InspectionsKanban({
         {emptyProcesses.map(process=><article className="sgq-kanban-unassigned-card" key={process.id}>
           <div><strong>{formatFst(process.codigo)}</strong><span>{process.cliente||'Cliente não informado'}</span></div>
           <div className="sgq-kanban-unassigned-actions">
-            <button type="button" onClick={()=>onReuseProcess(process.id)} title="Nova entrada neste processo" aria-label={'Nova entrada em '+formatFst(process.codigo)}><Plus size={16}/></button>
+            <button type="button" onClick={()=>onReuseProcess(process.id)} title="Nova inspeção neste processo" aria-label={'Nova inspeção em '+formatFst(process.codigo)}><Plus size={16}/></button>
             <button type="button" onClick={()=>onEditProcess(process.id)} title="Editar processo" aria-label={'Editar '+formatFst(process.codigo)}><Edit3 size={16}/></button>
             {canDelete&&<button type="button" onClick={()=>onDeleteProcess(process.id)} className="danger-item" disabled={deletingProcessId!==null} title="Excluir processo" aria-label={'Excluir '+formatFst(process.codigo)}><Trash2 size={15}/></button>}
           </div>
