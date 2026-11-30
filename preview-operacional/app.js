@@ -1,6 +1,6 @@
-import {readDocument,plan,fmt,generate,reproduce,clearResults,pending,observation,getPhotos,templateAreas,editTemplateText} from './word.js'
+import {readDocument,plan,fmt,generate,reproduce,clearResults,pending,observation,getPhotos,templateAreas,editTemplateText,manualDocument} from './word.js'
 const app=document.querySelector('#app')
-let model=null,stage='plan',error='',urls=[],area='heading',signatureImages={},savedTemplates=[]
+let model=null,stage='plan',error='',urls=[],area='heading',signatureImages={},manual=false,manualTab='header',draft={}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const e=esc
 function revoke(){urls.forEach(x=>URL.revokeObjectURL(x));urls=[]}
@@ -8,7 +8,15 @@ const field=(r,k,label,type='text')=>'<label class="field">'+e(label)+'<input ty
 const first=()=>model.records[0]
 const short=r=>{const m=r.name.match(/\(([^)]+)\)\s*$/);return m?m[1]:r.sku}
 function reset(){revoke();signatureImages={};model=null;stage='plan';error='';render()}
-function start(){return '<section class="start"><h1>ITs</h1><p>Cadastro de teste inicialmente vazio. Importe um Word para separar e editar o modelo sem redigitar.</p><label class="file">Abrir Word original<input id="source" type="file" accept=".docx"></label><p class="muted">Processamento no navegador. Nenhum documento é enviado ao servidor.</p><p id="status" role="status" class="error">'+e(error)+'</p></section>'}
+function start(){if(manual)return manualEditor();return '<section class="start"><h1>ITs</h1><p>Cadastro de teste inicialmente vazio. Importe um Word para separar e editar o modelo sem redigitar.</p><label class="file">Abrir Word original<input id="source" type="file" accept=".docx"></label><p><button data-action="new-it">Cadastrar IT manualmente</button></p><p class="muted">Processamento no navegador. Nenhum documento é enviado ao servidor.</p><p id="status" role="status" class="error">'+e(error)+'</p></section>'}
+
+function manualEditor(){
+ const field=(k,l)=>'<label class="field">'+e(l)+'<input data-manual="'+k+'" value="'+e(draft[k]||'')+'"></label>';
+ const big=(k,l,placeholder='')=>'<label class="field editor-line">'+e(l)+'<textarea data-manual="'+k+'" rows="7" placeholder="'+e(placeholder)+'">'+e(draft[k]||'')+'</textarea></label>';
+ const nav=[['header','Cabeçalho'],['book','Caderno (1 a 9)'],['register','Registro de inspeção']];
+ return '<div class="heading"><h1>Nova IT</h1><button data-action="cancel-manual">Cancelar</button></div><nav class="tabs">'+nav.map(([k,l])=>'<button data-manual-tab="'+k+'" '+(manualTab===k?'aria-current="step"':'')+'>'+l+'</button>').join('')+'</nav><section class="panel">'+(manualTab==='header'?'<div class="grid">'+[['code','Código'],['title','Título'],['version','Versão'],['effective','Vigência'],['author','Elaboração'],['approver','Aprovação'],['footer','Rodapé']].map(x=>field(...x)).join('')+'</div>':manualTab==='book'?big('book','Caderno de inspeção','1. OBJETIVO:\n\n2. CAMPO DE APLICAÇÃO:\n\n…\n\n9. ANEXOS:'):big('checklist','Verificações — uma por linha: requisito | tipo','Integridade | Visual')+big('ranges','Amostragem — faixa | amostra | Ac/Re','501 – 1.200 | 32 | 2/3')+big('boxPlan','Caixas — faixa | caixas a avaliar','13 – 20 | 5')+field('level','Nível, regime e NQA')+'<details><summary>Dados do primeiro registro de teste</summary><div class="grid">'+[['sku','SKU'],['product','Produto'],['client','Cliente'],['ref','FST/entrada'],['nf','NF'],['lot','Lote'],['material','Material'],['capacity','Capacidade'],['origin','Origem'],['transport','Transporte'],['qty','Quantidade recebida'],['pack','Quantidade por caixa'],['receivedBoxes','Caixas recebidas'],['arrival','Chegada'],['date','Inspeção']].map(x=>field(...x)).join('')+'</div></details>')+'</section><p class="error" role="alert">'+e(error)+'</p><div class="actions"><button class="primary" data-action="build-it">Criar modelo de teste</button></div><p class="muted">Cadastro manual usa um modelo básico de Word. Para manter exatamente a diagramação existente, importe o DOCX original.</p>';
+}
+
 function common(){const r=first();return '<div class="heading"><div><h1>'+e(r.ref.replace(/-[A-Z]$/i,''))+' · '+e(r.client)+'</h1><small>'+e(model.fileName)+'</small></div><button data-action="reset" class="quiet">Outro documento</button></div><div class="bar"><strong>'+e([...new Set(model.records.map(x=>x.ref))].join(' · '))+'</strong><span>NF '+e(r.nf)+'</span><span>'+e(r.arrival)+'</span><span class="tag">IT do documento</span><span class="right muted">'+model.records.length+' registros · '+model.records.reduce((s,x)=>s+x.photoCount,0)+' fotos originais</span></div><nav class="tabs" aria-label="Fluxo">'+[['template','Cadastro da IT'],['plan','Planejamento'],['execute','Inspeção'],['report','Laudo']].map(([k,v])=>'<button data-stage="'+k+'" '+(stage===k?'aria-current="step"':'')+'>'+v+'</button>').join('')+'</nav>'}
 function planning(){
  return '<div class="heading"><h2>Conferir os produtos</h2><span class="tag">Independentes · mesma entrada quando indicado no Word</span></div><div class="tablewrap"><table><thead><tr><th>Entrada / SKU</th><th>Produto</th><th>Recebido</th><th>Caixas</th><th>Lote</th><th>Amostra</th><th>Ac/Re</th><th>Avaliar</th></tr></thead><tbody>'+model.records.map(r=>{const p=plan(r);return '<tr><td><strong>'+e(r.sku)+'</strong><small class="sub">'+e(r.ref)+'</small></td><td>'+e(r.name)+'</td><td><input type="number" min="1" step="1" aria-label="Recebido '+e(r.sku)+'" data-field="qty" data-id="'+r.id+'" value="'+r.qty+'"></td><td><input type="number" min="1" step="1" aria-label="Caixas '+e(r.sku)+'" data-field="boxes" data-id="'+r.id+'" value="'+r.boxes+'"></td><td><input aria-label="Lote '+e(r.sku)+'" data-field="lot" data-id="'+r.id+'" value="'+e(r.lot)+'"></td><td><span data-plan="sample" data-id="'+r.id+'">'+(p?fmt(p.sample):'—')+'</span></td><td><span data-plan="acRe" data-id="'+r.id+'">'+(p?e(p.acRe):'—')+'</span></td><td><span data-plan="boxes" data-id="'+r.id+'">'+(p?p.boxes+' cx.':'—')+'</span></td></tr>'}).join('')+'</tbody></table></div><p class="muted">'+e(first().level)+' · Plano calculado pela tabela da IT importada.</p><details><summary>Dados do recebimento e identificação</summary>'+model.records.map(r=>'<section class="panel"><h2>'+e(r.sku)+' · '+e(short(r))+'</h2><div class="grid">'+[['nf','Nota fiscal'],['arrival','Chegada'],['date','Inspeção'],['origin','Origem'],['transport','Transporte'],['pack','Embalagem / quantidade por caixa'],['material','Material'],['capacity','Capacidade']].map(([k,l])=>field(r,k,l)).join('')+'</div></section>').join('')+'</details><div class="foot"><span class="muted">Os resultados permanecem vazios até confirmação.</span><button class="primary" data-stage="execute" '+(model.records.every(r=>plan(r))?'':'disabled')+'>Iniciar inspeção →</button></div>'
@@ -72,6 +80,7 @@ document.addEventListener('change',async event=>{
 })
 document.addEventListener('input',event=>{
  const t=event.target
+ if(t.dataset.manual){draft[t.dataset.manual]=t.value;return}
  if(t.dataset.templateIndex!==undefined&&model){try{editTemplateText(model,area,Number(t.dataset.templateIndex),t.value);error=''}catch(ex){error=ex.message}return}
  const k=t.dataset.field;if(!k||!model)return
  const r=model.records[Number(t.dataset.id)]
@@ -86,8 +95,17 @@ document.addEventListener('input',event=>{
  error=''
 })
 document.addEventListener('click',async ev=>{
- const b=ev.target.closest('button');if(!b||b.disabled||!model)return
+ const b=ev.target.closest('button');if(!b||b.disabled)return
  const d=b.dataset,a=d.action
+ if(a==='new-it'){draft={};manual=true;manualTab='header';error='';render();return}
+ if(a==='cancel-manual'){manual=false;error='';render();return}
+ if(d.manualTab){manualTab=d.manualTab;error='';render();return}
+ if(a==='build-it'){try{
+  const lines=s=>String(s||'').split(/\r?\n/).filter(x=>x.trim()).map(x=>x.split('|').map(v=>v.trim()));
+  const f=await manualDocument({...Object.fromEntries(['code','title','version','effective','author','approver','footer','book','sku','product','client','ref','nf','lot','material','capacity','origin','transport','qty','pack','receivedBoxes','arrival','date','level'].map(k=>[k,draft[k]||''])),checks:lines(draft.checklist),ranges:lines(draft.ranges),boxes:lines(draft.boxPlan)});
+  const parsed=await readDocument(f);parsed.areas=await templateAreas(parsed);model=parsed;manual=false;stage='plan';error='';render();
+ }catch(ex){error=ex.message;render()}return}
+ if(!model)return
  if(d.area){area=d.area;error='';render();return}
  if(d.sign){const [id,role]=d.sign.split('|'),r=model.records[Number(id)];r.signatures??={};
   if(r.signatures[role])delete r.signatures[role];else if(signatureImages[role]&&r[role].trim()&&r.decision&&confirm('Confirmar aplicação da assinatura de '+r[role]+' neste registro de teste?'))r.signatures[role]={...signatureImages[role],confirmedAt:new Date().toISOString()};render();return}

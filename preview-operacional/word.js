@@ -235,3 +235,28 @@ export async function getPhotos(model,r){
  }
  return list
 }
+
+const xmlEscape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+export async function manualDocument(spec){
+ const X=xmlEscape,P=(s,b=false)=>'<w:p><w:pPr><w:spacing w:after="80"/></w:pPr><w:r><w:rPr>'+(b?'<w:b/>':'')+'<w:sz w:val="20"/></w:rPr><w:t xml:space="preserve">'+X(s)+'</w:t></w:r></w:p>';
+ const table=(rs,cols)=>'<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>'+['top','left','bottom','right','insideH','insideV'].map(k=>'<w:'+k+' w:val="single" w:sz="4" w:color="A8B7C0"/>').join('')+'</w:tblBorders></w:tblPr><w:tblGrid>'+Array.from({length:cols},()=>'<w:gridCol w:w="'+Math.floor(9600/cols)+'"/>').join('')+'</w:tblGrid>'+rs.map((r,i)=>'<w:tr>'+r.map((v,j)=>'<w:tc><w:tcPr><w:tcW w:w="'+Math.floor(9600/cols*(r.length===1?cols:r.length===2&&cols===4&&j===1?3:1))+'" w:type="dxa"/>'+((r.length===1||r.length===2&&cols===4&&j===1)?'<w:gridSpan w:val="'+(r.length===1?cols:3)+'"/>':'')+'</w:tcPr>'+P(v,i===0)+'</w:tc>').join('')+'</w:tr>').join('')+'</w:tbl>';
+ if(!spec.code.trim()||!spec.title.trim()||!spec.version.trim()||!spec.book.trim()||!spec.checks.length||!spec.ranges.length||!spec.boxes.length)fail('Complete os dados e as tabelas da IT.');
+ if(spec.checks.some(r=>!r[0]||!r[1])||spec.ranges.some(r=>r.length!==3||!Number.isSafeInteger(int(r[1]))||int(r[1])<=0||!/^\d+\s*\/\s*\d+$/.test(r[2]))||spec.boxes.some(r=>r.length!==2||!Number.isSafeInteger(int(r[1]))||int(r[1])<=0))fail('Confira as linhas de requisitos, amostragem e caixas.');
+ const header=[P('SISTEMA DE GESTÃO DA QUALIDADE',true),P('INSTRUÇÃO DE TRABALHO',true),table([['Título: '+spec.title,'Código: '+spec.code,'Versão: '+spec.version],['Vigência: '+spec.effective,'Elaboração: '+spec.author,'Aprovação: '+spec.approver]],3)].join('');
+ const identity=table([['IDENTIFICAÇÃO'],['Produto / descrição',spec.product,'Código do cliente',spec.sku],['Cliente',spec.client,'Processo FST',spec.ref],['Nota fiscal',spec.nf,'Lote',spec.lot],['Material',spec.material,'Capacidade',spec.capacity],['Origem',spec.origin,'Transporte',spec.transport],['Quantidade recebida',spec.qty+' un.','Quantidade por caixa',spec.pack],['Nº de caixas recebidas',spec.receivedBoxes,'Chegada no CD',spec.arrival],['Data da inspeção',spec.date]],4);
+ const sample=table([['PLANO DE AMOSTRAGEM'],['Nível de inspeção',spec.level],['Quantidade amostrada','0 unidades','Caixas avaliadas','0 caixas']],4);
+ const checks=table([['VERIFICAÇÕES'],['Nº','Análise','Tipo de teste','C','NC','NA'],...spec.checks.map((r,i)=>[i+1,...r,'','',''])],6);
+ const result=table([['RESULTADO DA INSPEÇÃO'],['Resultado final','( ) APROVADO ( ) REPROVADO'],['Inspecionado por','','Data',spec.date],['Responsável Técnico (nome/CRF)',''],['Observação / conclusão','']],4);
+ const body=spec.book.split(/\r?\n/).map(s=>P(s,/^\s*[1-9]\.\s/.test(s))).join('')+'<w:p><w:r><w:br w:type="page"/></w:r></w:p>'+P('REGISTRO DE INSPEÇÃO',true)+P(spec.code+' – '+spec.title,true)+identity+sample+table([['Tamanho do lote','Amostra','Ac / Re'],...spec.ranges],3)+table([['Caixas recebidas',...spec.boxes.map(r=>r[0])],['Caixas a avaliar',...spec.boxes.map(r=>r[1])]],spec.boxes.length+1)+checks+result;
+ const ns=' xmlns:w="'+WORD+'" xmlns:r="'+REL+'"';
+ const wrap=(tag,s)=>'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:'+tag+ns+'>'+s+'</w:'+tag+'>';
+ const archive=new Map();
+ const add=(name,s)=>newMember(archive,name,enc.encode(s));
+ add('[Content_Types].xml','<Types xmlns="'+CT+'"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'+['document','header1','footer1'].map((n,i)=>'<Override PartName="/word/'+n+'.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.'+['document.main','header','footer'][i]+'+xml"/>').join('')+'</Types>');
+ add('_rels/.rels','<Relationships xmlns="'+PKG+'"><Relationship Id="rId1" Type="'+REL+'/officeDocument" Target="word/document.xml"/></Relationships>');
+ add('word/_rels/document.xml.rels','<Relationships xmlns="'+PKG+'"><Relationship Id="rId1" Type="'+REL+'/header" Target="header1.xml"/><Relationship Id="rId2" Type="'+REL+'/footer" Target="footer1.xml"/></Relationships>');
+ add('word/header1.xml',wrap('hdr',header));
+ add('word/footer1.xml',wrap('ftr',P(spec.footer)+'<w:p><w:r><w:t xml:space="preserve">Página </w:t></w:r><w:fldSimple w:instr="PAGE"><w:r><w:t>1</w:t></w:r></w:fldSimple><w:r><w:t xml:space="preserve"> de </w:t></w:r><w:fldSimple w:instr="NUMPAGES"><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p>'));
+ add('word/document.xml',wrap('document','<w:body>'+body+'<w:sectPr><w:headerReference w:type="default" r:id="rId1"/><w:footerReference w:type="default" r:id="rId2"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="2100" w:right="1100" w:bottom="1200" w:left="1100" w:header="450" w:footer="450" w:gutter="0"/></w:sectPr></w:body>'));
+ return new File([writeZip(archive)],spec.code.replace(/[\\/:*?"<>|]/g,'-')+' - '+spec.version.replace(/[\\/:*?"<>|]/g,'-')+'.docx',{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+}
