@@ -565,3 +565,204 @@
     transition:none!important;
   }
 }
+
+/* SGQ — interface operacional 2026-11-30. A visual hierarchy, not a new service.
+   Preserve all actions and data; show essential information first. */
+body:has(.sgq-operational-shell){background:#f5f7f9!important}
+.sgq-operational-shell[data-sgq-screen]{
+ --sgq-ui-ink:#172b40;--sgq-ui-subtle:#526374;--sgq-ui-border:#dce3ea;--sgq-ui-line:#e7ebef;
+ --sgq-ui-blue:#215b9c;--sgq-ui-blue-dark:#174677;--sgq-ui-blue-soft:#edf4fc;--sgq-ui-shadow:none;
+ font-family:Inter,"Segoe UI",system-ui,sans-serif;font-size:16px;line-height:1.5;
+ color:#172b40;background:#f5f7f9!important;
+}
+.sgq-operational-shell[data-sgq-screen] .sgq-side-nav{background:#182e45!important;border-right:1px solid #21384e!important;box-shadow:none!important;padding-top:22px;gap:8px}
+.sgq-operational-shell .sgq-side-nav:after{display:none}
+.sgq-operational-shell .sgq-side-nav .sgq-side-brand{min-height:68px;padding:0 12px 17px;gap:8px}
+.sgq-operational-shell .sgq-side-nav .sgq-brand-symbol{color:#c4e0ff;filter:none}
+.sgq-operational-shell .sgq-side-nav .sgq-side-brand b{font-size:28px}
+.sgq-operational-shell .sgq-side-nav .sgq-side-brand small,.sgq-operational-shell .sgq-side-caption{display:none}
+.sgq-operational-shell[data-sgq-screen] .sgq-side-nav>button{font-size:16px;line-height:1.25;min-height:52px;padding:12px 14px;border-radius:9px;font-weight:600}
+.sgq-operational-shell[data-sgq-screen] .sgq-side-nav>button.selected{background:#315675!important;box-shadow:none!important;border:1px solid #507495}
+.sgq-operational-shell .sgq-side-nav .sgq-side-footer small{font-size:14px}
+.sgq-operational-shell .sgq-side-nav .sgq-side-footer button{font-size:16px}
+.sgq-operational-shell[data-sgq-screen] .topbar{min-height:64px;display:flex;justify-content:space-between;gap:16px;padding:10px 28px!important;background:#fff!important;box-shadow:none!important;border-bottom:1px solid #dce3ea!important}
+.sgq-operational-shell .sgq-topbar-context strong{font-size:16px;font-weight:650}
+.sgq-operational-shell .sgq-topbar-context>span,.sgq-operational-shell .sgq-topbar-chevron,.sgq-operational-shell .sgq-topbar-home{display:none}
+.sgq-operational-shell .sgq-user-identity strong{font-size:15px}
+.sgq-operational-shell .sgq-user-identity small{font-size:13px}
+.sgq-operational-shell .sgq-user-avatar{background:#365e85}
+.sgq-operational-shell[data-sgq-screen]:not([data-sgq-screen="painel"])>:is(.workspace,.sgq-kanban-page,.equipment-page){max-width:1320px;padding:28px clamp(16px,3vw,36px) 56px}
+.sgq-operational-shell[data-sgq-screen] :is(.page-title,.sgq-kanban-toolbar){gap:12px 24px;margin:0 0 22px;padding:0}
+.sgq-operational-shell[data-sgq-screen] :is(.page-title h1,.sgq-kanban-title h1){font-size:clamp(26px,2.1vw,32px);font-weight:750;letter-spacing:-.025em;line-height:1.2;margin:0;color:#172b40}
+.sgq-operational-shell .page-title .eyebrow{display:none}
+.sgq-operational-shell .page-title :is(.page-subtitle,p){font-size:15px;line-height:1.5}
+.sgq-operational-shell[data-sgq-screen] :is(.primary,.secondary,.danger,.success-button){min-height:46px;font-size:16px;font-weight:650;line-height:1.25;border-radius:8px;padding:11px 15px;box-shadow:none}
+.sgq-operational-shell[data-sgq-screen] .primary{background:#215b9c;border-color:#215b9c}
+.sgq-operational-shell[data-sgq-screen] .primary:hover:not(:disabled){background:#174677;border-color:#174677;box-shadow:none}
+.sgq-operational-shell[data-sgq-screen] .secondary{background:#fff;border-color:#bdc9d4;color:#263f57;box-shadow:none}
+.sgq-operational-shell[data-sgq-screen] :is(.primary.small,.secondary.small){min-height:42px;font-size:15px;padding:9px 12px}
+.sgq-operational-shell[data-sgq-screen] :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),textarea,select){font-size:16px;min-height:46px;line-height:1.45;border-radius:8px}
+.sgq-operational-shell[data-sgq-screen] :is(input[type=checkbox],input[type=radio]){accent-color:#215b9c}
+.sgq-operational-shell[data-sgq-screen] :is(label,.form-grid label,.field-label){font-size:16px;font-weight:600;line-height:1.45;color:#243a50}
+.sgq-operational-shell[data-sgq-screen] :is(.field-hint,.section-note,.muted,.help-text){font-size:14px;color:#526374;line-height:1.55;font-weight:400}
+.sgq-operational-shell[data-sgq-screen] :is(.panel.section-card,.row-card,.sku-card,.test-card,.dimension-param,.equipment-row,.sgq-process-node,.sgq-kanban-card,.sgq-it-library-card){border:1px solid #dce3ea;border-radius:10px;box-shadow:none;background:#fff}
+.sgq-operational-shell[data-sgq-screen] .panel.section-card{padding:clamp(16px,2.2vw,26px)}
+.sgq-operational-shell[data-sgq-screen] :is(.section-title h2,.panel.section-card>h2){font-size:21px;font-weight:700;letter-spacing:-.015em;color:#172b40}
+.sgq-operational-shell[data-sgq-screen] .section-title{gap:12px;flex-wrap:wrap;margin-bottom:20px;padding-bottom:12px}
+.sgq-operational-shell[data-sgq-screen] :is(.pill,.result-badge,.sgq-process-status){font-size:14px;line-height:1.35;font-weight:650}
+.sgq-operational-shell[data-sgq-screen] :is(.alert,.alert.error,.alert.success){font-size:16px;line-height:1.5}
+.sgq-operational-shell[data-sgq-screen] :is(.form-grid,.inspection-form){gap:20px}
+.sgq-operational-shell[data-sgq-screen] :is(.form-grid>* , .inspection-form>* ){min-width:0}
+.sgq-operational-shell[data-sgq-screen] .inspection-form .section-card+.section-card{margin-top:0}
+.sgq-operational-shell[data-sgq-screen] :is(.sgq-dialog,.it-review-modal,.equipment-editor,.equipment-history,.stock-drawer){max-height:90dvh;overflow-y:auto}
+.sgq-operational-shell[data-sgq-screen] :is(.sgq-dialog h2,.it-review-modal h2,.equipment-editor h2,.equipment-history h2){font-size:22px}
+.sgq-operational-shell[data-sgq-screen] :is(.sgq-dialog p,.it-review-modal p,.equipment-editor p,.equipment-history p){font-size:16px;line-height:1.5}
+.sgq-operational-shell[data-sgq-screen] :is(button,a,summary):focus-visible{outline:3px solid #4285c7;outline-offset:3px}
+/* Queue: single flat list, no dense cards or duplicate labels. */
+.sgq-operational-shell .sgq-kanban-toolbar{display:grid;grid-template-columns:1fr;gap:16px}
+.sgq-operational-shell .sgq-kanban-tools{display:flex;flex-wrap:wrap;align-items:center;gap:12px;justify-content:space-between}
+.sgq-operational-shell .sgq-kanban-search{max-width:none;flex:1 1 300px;min-width:0;height:50px;padding:0 14px;border-radius:8px;background:#fff;box-shadow:none}
+.sgq-operational-shell .sgq-kanban-search input{font-size:16px!important;border:0!important;padding:0!important;min-width:0;box-shadow:none!important}
+.sgq-operational-shell .sgq-process-view-toggle{display:none}
+.sgq-operational-shell .sgq-work-filters{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+.sgq-operational-shell .sgq-work-filters button{display:inline-flex;justify-content:center;gap:8px;align-items:center;min-height:44px;padding:9px 14px;border:1px solid #cbd5df;border-radius:8px;background:#fff;color:#354b60;font-size:15px;font-weight:600}
+.sgq-operational-shell .sgq-work-filters button[aria-pressed=true]{box-shadow:none;background:#215b9c;color:white;border-color:#215b9c}
+.sgq-operational-shell .sgq-work-filters strong{font-size:15px;line-height:1;font-weight:700}
+.sgq-operational-shell .sgq-work-list .sgq-kanban-lane{border:0;box-shadow:none;background:none;padding:0;overflow:visible}
+.sgq-operational-shell .sgq-work-list .sgq-kanban-lane-content{display:grid;gap:0;padding:0;background:#fff;border:1px solid #dce3ea;border-radius:10px;overflow:visible;max-height:none}
+.sgq-operational-shell .sgq-work-list .sgq-queue-row{display:grid;grid-template-columns:minmax(160px,1fr) minmax(150px,1.4fr) minmax(118px,.72fr) minmax(146px,auto);align-items:center;gap:20px;padding:18px 20px;border:0;border-bottom:1px solid #e1e7ed;border-radius:0;box-shadow:none;transform:none;min-width:0;background:#fff}
+.sgq-operational-shell .sgq-work-list .sgq-queue-row:first-child{border-radius:10px 10px 0 0}
+.sgq-operational-shell .sgq-work-list .sgq-queue-row:last-child{border-bottom:0;border-radius:0 0 10px 10px}
+.sgq-operational-shell .sgq-work-list .sgq-queue-row:hover{background:#f8fafd;transform:none;box-shadow:none}
+.sgq-queue-identity{border:0;background:none;text-align:left;display:grid;gap:5px;min-width:0;padding:0;color:#172b40;cursor:pointer}
+.sgq-queue-identity strong{font-size:19px;font-weight:750;color:#215b9c;overflow-wrap:anywhere}
+.sgq-queue-identity span,.sgq-queue-product>span{font-size:16px;line-height:1.4;overflow-wrap:anywhere;color:#43586b}
+.sgq-queue-product{display:grid;gap:4px;min-width:0}
+.sgq-queue-product>strong{font-size:17px;line-height:1.3;overflow-wrap:anywhere;color:#172b40}
+.sgq-queue-product>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sgq-queue-more{margin:2px 0 0;font-size:14px;color:#405568}
+.sgq-queue-more summary{font-size:14px;color:#215b9c;cursor:pointer;font-weight:650;line-height:1.5}
+.sgq-queue-more-body{padding:10px 0 0;display:grid;gap:5px;font-size:14px;overflow-wrap:anywhere}
+.sgq-queue-status{display:grid;gap:8px;justify-items:start;min-width:0}
+.sgq-queue-status-label{display:inline-flex;border-radius:6px;padding:4px 8px;font-size:14px;font-weight:700;line-height:1.35;background:#eef1f4;color:#405568}
+.sgq-queue-status-label.is-active{background:#e8f1fb;color:#1c568e}
+.sgq-queue-status-label.is-done{background:#e9f4ed;color:#236343}
+.sgq-queue-status-label.is-done.is-rejected{background:#fcebec;color:#983443}
+.sgq-queue-progress{display:grid;gap:4px;width:100%;font-size:14px;color:#526374;font-variant-numeric:tabular-nums}
+.sgq-queue-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px}
+.sgq-operational-shell .sgq-queue-actions .sgq-kanban-open{margin:0;min-height:44px;font-size:16px;font-weight:650;padding:8px 13px;border-radius:8px;background:#215b9c;border-color:#215b9c}
+.sgq-operational-shell .sgq-queue-actions .sgq-kanban-move{font-size:14px;min-height:44px;border-radius:8px;padding:6px 10px;background:#fff;color:#405568}
+.sgq-operational-shell .sgq-queue-actions .sgq-kanban-actions{margin:0}
+.sgq-operational-shell .sgq-kanban-actions>summary{width:42px;height:44px}
+.sgq-operational-shell .sgq-kanban-actions-menu{top:47px;min-width:220px;box-shadow:0 10px 28px #172b4022}
+.sgq-operational-shell .sgq-kanban-actions-menu button{font-size:15px;min-height:44px}
+.sgq-operational-shell :is(.sgq-kanban-empty,.sgq-kanban-no-results,.sgq-process-empty){font-size:16px;min-height:100px;border:0;color:#526374}
+.sgq-operational-shell .sgq-kanban-loadmore{font-size:16px;min-height:46px;margin:8px auto;width:calc(100% - 16px)}
+/* Process directory: collapsed by default, clear and readable when expanded. */
+.sgq-operational-shell .sgq-process-node-heading{padding:17px 20px;gap:18px}
+.sgq-operational-shell .sgq-process-node-identity strong{font-size:20px}
+.sgq-operational-shell .sgq-process-node-identity>span:last-child{font-size:16px;color:#43586b}
+.sgq-operational-shell .sgq-process-node-identity .sgq-process-arrival{font-size:14px;color:#526374}
+.sgq-operational-shell :is(.sgq-process-node-summary,.sgq-subprocess-invoice,.sgq-subprocess-inspection,.sgq-subprocess-node-name>strong,.sgq-subprocess-product,.sgq-subprocess-product>b,.sgq-subprocess-product>span){font-size:15px;color:#405568}
+.sgq-operational-shell :is(.sgq-process-node-actions button,.sgq-subprocess-inspection button){font-size:15px;min-height:44px}
+.sgq-operational-shell .sgq-process-children{padding:12px;background:#f5f7f9}
+.sgq-operational-shell .sgq-subprocess-product span{max-width:none;white-space:normal}
+.sgq-operational-shell .sgq-kit-type{font-size:14px}
+.sgq-operational-shell :is(.sgq-kanban-unassigned-card strong,.sgq-kanban-unassigned-card span){font-size:16px}
+.sgq-operational-shell .sgq-kanban-unassigned-actions button{width:44px;height:44px}
+/* Registration and execution: three anchors and one stage at a time. */
+.sgq-operational-shell .sgq-new-inspection-guide{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:20px}
+.sgq-operational-shell .sgq-new-inspection-guide-item{box-shadow:none;min-height:54px;padding:10px 12px;border-radius:8px}
+.sgq-operational-shell .sgq-new-inspection-guide-icon{display:none}
+.sgq-operational-shell .sgq-new-inspection-guide-label{font-size:16px;font-weight:650}
+.sgq-operational-shell .sgq-new-inspection-guide-label small{font-size:14px}
+.sgq-operational-shell .sgq-new-inspection-guide-detail{display:none}
+.sgq-operational-shell :is(.sgq-sku-summary strong,.sgq-kit-choice strong,.sku-card strong){font-size:17px}
+.sgq-operational-shell :is(.sgq-sku-summary small,.sgq-kit-choice small){font-size:14px}
+.sgq-operational-shell .sgq-journey-context{display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:14px 18px;border:1px solid #dce3ea;border-radius:9px;box-shadow:none;margin-bottom:12px}
+.sgq-operational-shell .sgq-journey-identity{flex:1 1 180px}
+.sgq-operational-shell .sgq-journey-identity>strong{font-size:20px}
+.sgq-operational-shell .sgq-journey-kicker{font-size:13px}
+.sgq-operational-shell .sgq-journey-client{font-size:16px}
+.sgq-operational-shell .sgq-journey-meta{display:flex;flex-wrap:wrap;gap:16px;flex:1 1 160px;padding:0;border:0}
+.sgq-operational-shell .sgq-journey-meta dt{font-size:13px}
+.sgq-operational-shell .sgq-journey-meta dd{font-size:16px}
+.sgq-operational-shell .sgq-journey-progress-group{flex:1 1 160px}
+.sgq-operational-shell .sgq-journey-progress-title>span{font-size:14px}
+.sgq-operational-shell .sgq-journey-nav{display:flex;flex-wrap:wrap;gap:6px;box-shadow:none;background:transparent;border:0;padding:0;margin:16px 0}
+.sgq-operational-shell[data-sgq-screen] .inspection-stage-tab{min-height:46px;font-size:15px;line-height:1.3;border-radius:8px;background:#fff;border:1px solid #cbd5df;color:#354b60}
+.sgq-operational-shell[data-sgq-screen] .inspection-stage-tab.active{background:#215b9c;color:#fff;box-shadow:none;border-color:#215b9c}
+.sgq-operational-shell .sgq-journey-optional{font-size:12px}
+.sgq-operational-shell .inspection-stage-tab.active .sgq-journey-optional{color:#fff}
+.sgq-operational-shell .sgq-journey-position{font-size:16px}
+.sgq-operational-shell :is(.inspection-data-summary strong,.sgq-initial-data-grid strong){font-size:17px}
+.sgq-operational-shell :is(.inspection-data-summary small,.sgq-initial-data-grid small){font-size:14px}
+.sgq-operational-shell :is(.check-row,.check-row label,.dimension-param,.test-card,.photo-card){font-size:16px}
+.sgq-operational-shell :is(.check-row button,.test-card button,.photo-card button,.dimension-param button){min-height:42px;font-size:15px}
+.sgq-operational-shell .sgq-report-panel{padding:16px;box-shadow:none;border-radius:10px}
+.sgq-operational-shell .sgq-report-header h2{font-size:20px}
+.sgq-operational-shell .sgq-report-state strong{font-size:16px}
+.sgq-operational-shell :is(.sgq-report-state p,.sgq-report-header p,.sgq-report-pendencies){font-size:14px;line-height:1.5}
+.sgq-operational-shell .sgq-report-actions{gap:10px}
+/* IT library and equipment use the same list rhythm and filters. */
+.sgq-operational-shell .sgq-it-library-toolbar{display:flex;flex-wrap:wrap;align-items:end;gap:12px}
+.sgq-operational-shell .sgq-it-library-toolbar>div:first-child{display:none}
+.sgq-operational-shell .sgq-it-library-search{width:100%;max-width:none}
+.sgq-operational-shell .sgq-it-search-control{min-height:48px;box-shadow:none}
+.sgq-operational-shell .sgq-it-library-filters{display:flex;flex-wrap:wrap;gap:8px}
+.sgq-operational-shell .sgq-it-filter{font-size:15px;min-height:44px;border-radius:8px}
+.sgq-operational-shell .sgq-it-library-count{font-size:14px}
+.sgq-operational-shell .sgq-it-library-card{padding:18px;gap:18px}
+.sgq-operational-shell .sgq-it-library-card h3{font-size:20px;color:#172b40}
+.sgq-operational-shell .sgq-it-library-code{font-size:17px}
+.sgq-operational-shell :is(.sgq-it-lifecycle,.sgq-it-library-meta,.sgq-it-library-meta span,.sgq-it-library-ia){font-size:14px}
+.sgq-operational-shell .sgq-it-library-actions button{font-size:15px}
+.sgq-operational-shell .sgq-it-upload-panel>summary{font-size:16px;min-height:44px;padding:10px 14px}
+.sgq-operational-shell .equipment-summary{display:flex;flex-wrap:wrap;gap:8px}
+.sgq-operational-shell .equipment-summary>*{flex:1 1 120px;min-width:0;box-shadow:none;border-radius:8px;padding:12px}
+.sgq-operational-shell .equipment-summary strong{font-size:24px}
+.sgq-operational-shell .equipment-summary span{font-size:15px}
+.sgq-operational-shell .equipment-toolbar{box-shadow:none}
+.sgq-operational-shell .equipment-row{font-size:16px;padding:16px;box-shadow:none}
+.sgq-operational-shell .equipment-row :is(strong,b){font-size:17px}
+.sgq-operational-shell .equipment-row :is(small,span){font-size:14px}
+.sgq-operational-shell .equipment-section-tabs button{font-size:15px;min-height:44px}
+@media(max-width:1200px) and (min-width:851px){
+ .sgq-operational-shell .sgq-work-list .sgq-queue-row{grid-template-columns:minmax(135px,1fr) minmax(130px,1.2fr) minmax(105px,.7fr);gap:14px}
+ .sgq-queue-actions{grid-column:1/-1;justify-content:flex-end}
+}
+@media(max-width:850px){
+ .sgq-operational-shell[data-sgq-screen]{width:100%!important;margin:0!important;padding-top:68px!important}
+ .sgq-operational-shell[data-sgq-screen] .sgq-side-nav{height:64px;padding:8px;gap:4px}
+ .sgq-operational-shell .sgq-side-nav .sgq-side-brand{display:none}
+ .sgq-operational-shell[data-sgq-screen] .sgq-side-nav>button{font-size:15px;min-height:46px;padding:9px 12px;flex:none}
+ .sgq-operational-shell[data-sgq-screen] .topbar{top:64px;min-height:58px;padding:8px 16px!important}
+ .sgq-operational-shell[data-sgq-screen]:not([data-sgq-screen="painel"])>:is(.workspace,.sgq-kanban-page,.equipment-page){padding:20px 16px 40px}
+ .sgq-operational-shell .sgq-work-list .sgq-queue-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:16px;gap:12px}
+ .sgq-queue-actions{justify-content:flex-end}
+ .sgq-queue-status{grid-column:1}
+ .sgq-queue-product{grid-column:2}
+ .sgq-operational-shell .sgq-process-node-heading{padding:14px}
+ .sgq-operational-shell .sgq-new-inspection-guide-label{font-size:15px}
+ .sgq-operational-shell .sgq-journey-nav .inspection-stage-tab{flex:1 1 125px;justify-content:flex-start}
+}
+@media(max-width:560px){
+ .sgq-operational-shell .sgq-kanban-tools{align-items:stretch}
+ .sgq-operational-shell .sgq-kanban-new{width:100%}
+ .sgq-operational-shell .sgq-work-filters{gap:6px}
+ .sgq-operational-shell .sgq-work-filters button{flex:1 1 auto;font-size:14px;padding:8px 10px}
+ .sgq-operational-shell .sgq-work-list .sgq-queue-row{display:grid;grid-template-columns:1fr;gap:10px}
+ .sgq-queue-product,.sgq-queue-status,.sgq-queue-actions{grid-column:1}
+ .sgq-queue-actions{justify-content:flex-start}
+ .sgq-queue-actions .sgq-kanban-open{flex:1}
+ .sgq-operational-shell .sgq-new-inspection-guide{grid-template-columns:1fr;gap:6px}
+ .sgq-operational-shell .sgq-new-inspection-guide-item{min-height:44px}
+ .sgq-operational-shell .sgq-process-node-actions{flex-wrap:wrap}
+ .sgq-operational-shell .sgq-subprocess-inspection{padding:12px;flex-wrap:wrap}
+ .sgq-operational-shell .form-grid{grid-template-columns:minmax(0,1fr)!important}
+ .sgq-operational-shell .form-grid .span-2{grid-column:auto}
+ .sgq-operational-shell .sgq-journey-context{padding:12px}
+ .sgq-operational-shell .sgq-journey-meta{flex-basis:100%}
+ .sgq-operational-shell .sgq-it-library-card{padding:14px;display:grid;grid-template-columns:1fr}
+ .sgq-operational-shell .sgq-it-library-actions{justify-content:flex-start}
+}
