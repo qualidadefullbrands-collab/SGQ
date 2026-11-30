@@ -603,6 +603,8 @@ export default function App() {
   const [sessionReady, setSessionReady] = useState(false)
   const [userId, setUserId] = useState<string | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
+  const [profileUserId, setProfileUserId] = useState<string | null>(null)
+  const [initialListsState, setInitialListsState] = useState<'loading'|'ready'|'error'>('loading')
   const [tab, setTab] = useState<'painel' | 'insights' | 'inspecoes' | 'nova' | 'execucao' | 'its' | 'estoque' | 'auditorias' | 'equipamentos' | 'fotos-mobile' | 'quadro' | 'configuracoes'>(()=>new URLSearchParams(window.location.search).get('modo')==='fotos'||window.matchMedia('(max-width: 600px)').matches?'fotos-mobile':'quadro')
   const [itDemoOpen,setItDemoOpen]=useState(false)
   const [wordWorkspaceOpen,setWordWorkspaceOpen]=useState(false)
@@ -1147,10 +1149,13 @@ export default function App() {
   },[userId,tab,inspection,skuRows,offlineDraftReady,editingInspectionId,editingProcessId,isComponentSet,itPorSku,nivelPorSku])
 
   useEffect(() => {
-    if (!userId) {
-      // Clear any prior session's cached records, including responses still in flight.
+    {
+      // Reset the previous session before starting the next one, including in-flight bootstrap.
       loadSequence.current++
+      loadAppRequest.current=null
       setProfile(null)
+      setProfileUserId(null)
+      setInitialListsState('loading')
       setProcesses([])
       setInspections([])
       setProcessItemLinks([])
@@ -1178,18 +1183,17 @@ export default function App() {
       setSelectedSample(null)
       setCounts({processos:0,inspecoes:0,amostras:0,laudos:0})
       photosLinksExpiration.current.clear()
-      return
     }
-    void loadApp().catch(()=>setError('Não foi possível iniciar os dados do SGQ. Atualize a página.'))
+    if(userId)void loadApp().catch(()=>{setInitialListsState('error');setError('Não foi possível iniciar os dados do SGQ. Tente novamente.')})
   }, [userId])
 
   useEffect(()=>{
-    if(!userId)return
+    if(!userId||profileUserId!==userId)return
     if(tab==='quadro'||tab==='inspecoes')void loadInspectionItems()
     if(tab==='nova'||tab==='inspecoes')void loadCatalogs()
     if(tab==='its')void loadCatalogs(true)
     // PVs are consulted on demand; direct FST lookup remains available.
-  },[userId,tab])
+  },[userId,profileUserId,tab])
 
   useEffect(()=>{
     if(userId&&(editingInspectionData||editingProcess))void loadCatalogs()
@@ -1448,32 +1452,70 @@ export default function App() {
 
   async function loadApp() {
     if (loadAppRequest.current) return loadAppRequest.current
+    const uid=userId
+    if(!uid)return
     const sequence=++loadSequence.current
     const request=(async()=>{
       setError('')
-      const loaded=await apiGet<any>('/api/app/bootstrap')
+      setInitialListsState('loading')
+      // Start the Render API in parallel with the lightweight, RLS-protected
+      // profile read. The menu need not wait for the operational lists.
+      const bootstrap=apiGet<any>('/api/app/bootstrap')
+      let profileResolved=false
+      const earlyProfile=(async()=>{
+        try {
+          const [identity,ownProfile]=await Promise.all([
+            authClient.auth.getUser(),
+            authClient.from('profiles').select('nome,perfil').eq('id',uid).maybeSingle(),
+          ])
+          if(profileResolved||sequence!==loadSequence.current)return
+          if(identity.error||identity.data.user?.id!==uid||ownProfile.error||!ownProfile.data)return
+          const candidate=ownProfile.data as Profile
+          if(!['administrador','gestor','inspetor','consulta'].includes(candidate.perfil))return
+          setProfile(candidate)
+          setProfileUserId(uid)
+        }catch{
+          // The existing authenticated bootstrap remains the fallback.
+        }
+      })()
+      const loaded=await bootstrap
+      if(sequence!==loadSequence.current)return
       if (loaded.error || !loaded.data) {
-        if(!navigator.onLine||connectionFailure(String(loaded.error?.message||''))){
-          const offline=await readOfflineDraft<any>(userId||'','app:bootstrap').catch(()=>null)
-          if(offline && sequence===loadSequence.current){
+        const denied=loaded.error?.status===401||loaded.error?.status===403
+        if(denied){
+          profileResolved=true
+          setProfile(null)
+          setProfileUserId(null)
+        }else if(!navigator.onLine||connectionFailure(String(loaded.error?.message||''))){
+          const offline=await readOfflineDraft<any>(uid,'app:bootstrap').catch(()=>null)
+          if(sequence!==loadSequence.current)return
+          if(offline?.profile){
+            profileResolved=true
             setProfile(offline.profile)
+            setProfileUserId(uid)
             setProcesses(offline.processes||[])
             setInspections(offline.inspections||[])
             setProcessItemLinks(offline.itemLinks||[])
+            setInitialListsState('ready')
             return
           }
         }
-        setError(loaded.error?.message || 'Falha ao carregar o SGQ.')
+        setInitialListsState('error')
+        setError(loaded.error?.message || 'Falha ao carregar os dados do SGQ.')
         return
       }
-      if(sequence!==loadSequence.current) return
+      profileResolved=true
       const data=loaded.data
       if (!data.profile) {
+        setProfile(null)
+        setProfileUserId(null)
+        setInitialListsState('error')
         setError('Seu usuário ainda não possui perfil liberado no SGQ.')
         return
       }
       setProfile(data.profile as Profile)
-      void saveOfflineDraft(userId||'','app:bootstrap',{profile:data.profile,processes:data.processes,inspections:data.inspections})
+      setProfileUserId(uid)
+      void saveOfflineDraft(uid,'app:bootstrap',{profile:data.profile,processes:data.processes,inspections:data.inspections})
         .catch(()=>undefined)
       setProcesses((data.processes ?? []) as ProcessRow[])
       setInspections((data.inspections ?? []) as InspectionRow[])
@@ -1481,6 +1523,8 @@ export default function App() {
       setCounts(old=>({
         ...old,processos:(data.processes??[]).length,inspecoes:(data.inspections??[]).length
       }))
+      setInitialListsState('ready')
+      void earlyProfile
     })()
     loadAppRequest.current=request
     try {
@@ -1863,6 +1907,7 @@ export default function App() {
        refreshId!==listRefreshSequence.current)return
     setProcesses((res.data.processes??[]) as ProcessRow[])
     setInspections((res.data.inspections??[]) as InspectionRow[])
+    setInitialListsState('ready')
   }
 
   function openOmieSkuReview(suggestion:OmieSkuImport){
@@ -3656,7 +3701,9 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
     )
   }
 
-  if (!profile) return <div className="center-screen">{error || 'Carregando perfil…'}</div>
+  if (!profile || profileUserId!==userId) return <div className="center-screen"><div><p>{error || 'Carregando perfil…'}</p>{error&&<><button type="button" className="primary" onClick={()=>void loadApp()}>Tentar novamente</button> <button type="button" className="secondary" onClick={()=>void supabase.auth.signOut()}>Sair</button></>}</div></div>
+
+  if(tab==='fotos-mobile'&&initialListsState!=='ready')return <div className="center-screen"><div><p role="status">{initialListsState==='loading'?'Carregando inspeções…':'Não foi possível carregar as inspeções.'}</p>{initialListsState==='error'&&<button type="button" className="primary" onClick={()=>void loadApp()}>Tentar novamente</button>} <button type="button" className="secondary" onClick={()=>setTab('quadro')}>Voltar ao SGQ</button></div></div>
 
   if(tab==='fotos-mobile')return <Suspense fallback={<div className="center-screen">Carregando Modo Fotos…</div>}>
     <MobileFotos processes={processes} inspections={inspections} canWrite={!!canWrite} userId={userId||''}
@@ -3766,7 +3813,7 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
         </section>
       )}
 
-      {tab==='painel' && (
+      {tab==='painel' && initialListsState==='ready' && (
         <SgqDashboard
           inspections={inspections}
           processCount={processes.length}
@@ -3840,7 +3887,8 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
         </section>
 
         </article></div>}
-      {tab==='inspecoes' && <>
+      {['quadro','inspecoes','nova','painel'].includes(tab)&&initialListsState!=='ready'&&<section className="workspace" role="status" aria-busy={initialListsState==='loading'}><p>{initialListsState==='loading'?'Carregando processos e inspeções…':'Não foi possível carregar processos e inspeções.'}</p>{initialListsState==='error'&&<button type="button" className="primary" onClick={()=>void loadApp()}>Tentar novamente</button>}</section>}
+      {tab==='inspecoes' && initialListsState==='ready' && <>
         <InspectionsKanban
         focusProcessId={focusedProcessId}
         externalQuery={dashboardSearch}
@@ -3862,7 +3910,7 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
         onDeleteInspection={id=>{const item=inspections.find(i=>i.id===id);if(item)void deleteInspection(item)}}
       /> </>}
 
-      {tab==='quadro' && <InspectionsKanban key="quadro" initialView="kanban"
+      {tab==='quadro' && initialListsState==='ready' && <InspectionsKanban key="quadro" initialView="kanban"
         externalQuery={dashboardSearch}
         itemLinksLoading={itemLinksLoading}
         inspections={inspections}
@@ -3882,7 +3930,7 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
         onDeleteInspection={id=>{const item=inspections.find(i=>i.id===id);if(item)void deleteInspection(item)}}
       />}
 
-      {tab==='nova' && (
+      {tab==='nova' && initialListsState==='ready' && (
         <section className="workspace sgq-workspace-form sgq-screen-nova">
           <div className="page-title">
             <div><span className="eyebrow">OPERAÇÃO · INSPEÇÕES</span><h1>{editingInspectionId?'Editar inspeção':editingProcessId?'Editar processo':'Nova inspeção'}</h1>
