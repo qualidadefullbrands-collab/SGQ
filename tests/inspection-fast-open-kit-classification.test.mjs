@@ -41,7 +41,7 @@ test('startup defers catalogs, stock, equipment and Omie inbox until inspection 
 })
 
 test('kit versus independent SKUs requires an explicit decision and remembers exact confirmed kits',()=>{
- assert.match(app,/Como esses SKUs se relacionam\?/)
+ assert.match(app,/Relação entre SKUs/)
  assert.match(app,/Formam um mesmo kit/)
  assert.match(app,/São produtos independentes/)
  assert.match(app,/distinctSkuCount>1&&isComponentSet===null/)
