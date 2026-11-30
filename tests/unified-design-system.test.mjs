@@ -47,8 +47,11 @@ test('inspection execution actions remain present while non-inspection tabs are 
 test('inspection screens retain their shared visual language and business context',()=>{
  assert.match(app,/INSPEÇÃO · \{formatFst/)
  assert.match(app,/Qualidade|QUALIDADE · CONTROLE DOCUMENTAL/)
- assert.match(app,/Identifique o FST, confirme o recebimento/)
- assert.match(app,/Registre cada etapa, confira as evidências/)
+ assert.match(app,/sgq-new-inspection-general/)
+ assert.match(app,/<InspectionJourney/)
+ assert.match(app,/sgq-report-disclosure/)
+ assert.doesNotMatch(app,/Identifique o FST, confirme o recebimento/)
+ assert.doesNotMatch(app,/Registre cada etapa, confira as evidências/)
  assert.match(css,/--sgq-ui-blue:/)
  assert.match(css,/--sgq-ui-border:/)
  assert.match(kanban,/sgq-kanban-toolbar/)
