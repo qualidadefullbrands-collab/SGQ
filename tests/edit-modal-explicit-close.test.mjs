@@ -14,10 +14,10 @@ function between(text,start,end){
 }
 
 test('edit inspection popup never closes from outside click and still has an explicit X',()=>{
-  const modal=between(app,'{editingInspectionData && (','{editingProcess && (')
+  const modal=between(app,'{editingInspectionData && !reclassifyingId && (','{editingProcess && (')
   assert.match(modal,/<div className="modal-backdrop">/)
   assert.doesNotMatch(modal,/<div className="modal-backdrop"[^>]*onClick/)
-  assert.match(modal,/<button className="close"[^>]*onClick=\{\(\)=>setEditingInspectionData\(null\)\}>×<\/button>/)
+  assert.match(modal,/<button className="close"[^>]*onClick=\{closeUnifiedEditor\}[^>]*>×<\/button>/)
   assert.match(modal,/Salvar alterações/)
 })
 
@@ -35,7 +35,7 @@ test('IT review, stock form and pending popup preserve their contents on backdro
   assert.doesNotMatch(review,/<div className="modal-backdrop"[^>]*onClick/)
   assert.match(review,/onClick=\{\(\)=>setItReview\(null\)\}>×<\/button>/)
 
-  const stock=between(app,'{selectedSample && (','{editingInspectionData && (')
+  const stock=between(app,'{selectedSample && (','{editingInspectionData && !reclassifyingId && (')
   assert.match(stock,/<div className="modal-backdrop stock-drawer-backdrop">/)
   assert.doesNotMatch(stock,/stock-drawer-backdrop"[^>]*onClick/)
   assert.match(stock,/onClick=\{\(\)=>setSelectedSample\(null\)\}>×<\/button>/)
