@@ -22,6 +22,7 @@ const EquipmentPage=lazy(()=>import('./equipamentos/EquipmentPage'))
 // Canonical production target: password emails must never redirect to localhost.
 const RECOVERY_REDIRECT_URL = 'https://app-sgq.onrender.com/?auth=recovery'
 const ItEditorDemo=lazy(()=>import('./its/ItEditorDemo'))
+const OfficialWordWorkspace=lazy(()=>import('./its/OfficialWordWorkspace'))
 const ItLibrary=lazy(()=>import('./its/ItLibrary'))
 const MobileFotos=lazy(()=>import('./mobile/MobileFotos'))
 const InsightsPage=lazy(()=>import('./insights/InsightsPage'))
@@ -36,6 +37,7 @@ type ItVersion = {
   nivel_inspecao_padrao: string | null
   leitura_ia_status: string
   arquivo_nome: string | null
+  arquivo_storage_path?: string | null
   instrucoes_trabalho: { codigo: string; titulo: string } | null
 }
 type Group = {
@@ -603,6 +605,9 @@ export default function App() {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [tab, setTab] = useState<'painel' | 'insights' | 'inspecoes' | 'nova' | 'execucao' | 'its' | 'estoque' | 'auditorias' | 'equipamentos' | 'fotos-mobile' | 'quadro' | 'configuracoes'>(()=>new URLSearchParams(window.location.search).get('modo')==='fotos'||window.matchMedia('(max-width: 600px)').matches?'fotos-mobile':'quadro')
   const [itDemoOpen,setItDemoOpen]=useState(false)
+  const [wordWorkspaceOpen,setWordWorkspaceOpen]=useState(false)
+  const [showOldIts,setShowOldIts]=useState(false)
+  const [omieOrdersOpen,setOmieOrdersOpen]=useState(false)
   const [dashboardSearch,setDashboardSearch]=useState('')
   const [popupMessage,setPopupMessage]=useState('')
   const [aiConclusionBusy,setAiConclusionBusy]=useState(false)
@@ -1162,6 +1167,10 @@ export default function App() {
       detailStageRequests.current.clear()
       setSamples([])
       setItVersions([])
+      setWordWorkspaceOpen(false)
+      setItDemoOpen(false)
+      setShowOldIts(false)
+      setOmieOrdersOpen(false)
       setGroups([])
       setEquipments([])
       setSelectedInspectionId(null)
@@ -1179,7 +1188,7 @@ export default function App() {
     if(tab==='quadro'||tab==='inspecoes')void loadInspectionItems()
     if(tab==='nova'||tab==='inspecoes')void loadCatalogs()
     if(tab==='its')void loadCatalogs(true)
-    if(tab==='inspecoes')void loadOmieInbox()
+    // PVs are consulted on demand; direct FST lookup remains available.
   },[userId,tab])
 
   useEffect(()=>{
@@ -3685,7 +3694,7 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
           } as Record<typeof tab,string>)[tab]}</strong>
         </div>
         <div className="userbox sgq-topbar-user-actions">
-          <button type="button" className="sgq-topbar-bell" onClick={()=>{setFocusedProcessId(null);setTab('inspecoes')}}
+          <button type="button" className="sgq-topbar-bell" onClick={()=>{setOmieOrdersOpen(v=>!v);void loadOmieInbox(true)}}
             aria-label={omieUnread?'Ver '+omieUnread+' novos pedidos Omie':'Abrir pedidos de venda Omie'} title="Pedidos de venda recebidos do Omie">
             <Bell size={22}/>{omieUnread>0&&<span className="sgq-topbar-notification-count">{omieUnread}</span>}
           </button>
@@ -3795,7 +3804,8 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
         </SgqDashboard>
       )}
 
-      {tab==='inspecoes' && <>
+      {omieOrdersOpen && <div className="modal-backdrop" onClick={()=>setOmieOrdersOpen(false)}><article className="sample-detail" role="dialog" aria-modal="true" aria-label="Pedidos de venda Omie" onClick={e=>e.stopPropagation()} style={{maxWidth:850}}>
+        <div className="actions"><button type="button" className="secondary" onClick={()=>setOmieOrdersOpen(false)}>Fechar</button></div>
         <section className="workspace sgq-screen-processos" aria-label="Pedidos de venda recebidos do Omie">
           <div className="panel section-card" style={{marginBottom:16}}>
             <div className="section-title">
@@ -3822,12 +3832,15 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
                 <div className="row-actions">
                   {!omieInboxSeen.has(order.id) && <span className="pill">Novo</span>}
                   <button type="button" className="secondary small" disabled={!canWrite || order.status==='cancelado'}
-                    onClick={()=>void reviewOmieInboxOrder(order)}>Revisar e preparar</button>
+                    onClick={()=>{setOmieOrdersOpen(false);void reviewOmieInboxOrder(order)}}>Revisar e preparar</button>
                 </div>
               </div>)}
             </div>}
           </div>
         </section>
+
+        </article></div>}
+      {tab==='inspecoes' && <>
         <InspectionsKanban
         focusProcessId={focusedProcessId}
         externalQuery={dashboardSearch}
@@ -4665,14 +4678,21 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
 
       {tab==='its' && (
         <section className="workspace sgq-screen-its">
-          <div className="page-title"><div><span className="eyebrow">QUALIDADE · CONTROLE DOCUMENTAL</span><h1>{itDemoOpen?'Nova IT':'Biblioteca de ITs'}</h1>
-            {!itDemoOpen&&<p className="page-subtitle">Gerencie versões, vigência e critérios das instruções técnicas.</p>}</div>
+          <div className="page-title"><div><span className="eyebrow">QUALIDADE · CONTROLE DOCUMENTAL</span><h1>{wordWorkspaceOpen?'Editor de IT e Word':itDemoOpen?'Editor anterior de IT':'Biblioteca de ITs'}</h1>
+            {!itDemoOpen&&!wordWorkspaceOpen&&<p className="page-subtitle">Gerencie versões, vigência e critérios das instruções técnicas.</p>}</div>
             <div className="row-actions">
-              {!itDemoOpen&&<button type="button" className="secondary" disabled={catalogsLoading} onClick={()=>void loadCatalogs(true)}><RefreshCw size={16}/> {catalogsLoading?'Atualizando…':'Atualizar ITs'}</button>}
-              <button type="button" className={itDemoOpen?'secondary':'primary'} onClick={()=>setItDemoOpen(x=>!x)}>{itDemoOpen?'Voltar à biblioteca':'Nova IT'}</button>
+              {!itDemoOpen&&!wordWorkspaceOpen&&<button type="button" className="secondary" disabled={catalogsLoading} onClick={()=>void loadCatalogs(true)}><RefreshCw size={16}/> {catalogsLoading?'Atualizando…':'Atualizar ITs'}</button>}
+              {wordWorkspaceOpen||itDemoOpen?<button type="button" className="secondary" onClick={()=>{setWordWorkspaceOpen(false);setItDemoOpen(false);void loadCatalogs(true)}}>Voltar à biblioteca</button>:<>
+              <button type="button" className="secondary" onClick={()=>setItDemoOpen(true)}>Editor anterior</button>
+              {canManageIts&&<button type="button" className="primary" onClick={()=>setWordWorkspaceOpen(true)}>Nova IT / Gerar Word</button>}
+              </>}
             </div>
           </div>
-          {itDemoOpen ? (
+          {wordWorkspaceOpen ? (
+            <Suspense fallback={<div className="panel section-card">Carregando editor Word…</div>}>
+              <OfficialWordWorkspace userId={userId||''} canManage={!!canManageIts} onSaved={()=>void loadCatalogs(true)}/>
+            </Suspense>
+          ) : itDemoOpen ? (
             <Suspense fallback={<div className="panel section-card">Carregando editor de IT…</div>}>
               <ItEditorDemo officialVersions={itVersions.filter(it=>it.status==='publicada').map(it=>({
                   id:it.id,codigo:it.instrucoes_trabalho?.codigo||'IT',
@@ -4699,10 +4719,11 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
               </div>
             </details>
           )}
+          <div className="row-actions" style={{margin:'12px 0'}}><button type="button" className={!showOldIts?'primary':'secondary'} onClick={()=>setShowOldIts(false)}>Novos modelos</button><button type="button" className={showOldIts?'primary':'secondary'} onClick={()=>setShowOldIts(true)}>Acervo anterior ({itVersions.filter(v=>!v.arquivo_storage_path?.startsWith('modelos-v2/')).length})</button></div>
           {catalogsLoading&&!itVersions.length?<div className="panel section-card" role="status">Carregando instruções técnicas…</div>:
           <Suspense fallback={<div className="panel section-card" role="status">Carregando biblioteca de ITs…</div>}>
             <ItLibrary
-              versions={itVersions}
+              versions={itVersions.filter(v=>showOldIts?!v.arquivo_storage_path?.startsWith('modelos-v2/'):v.arquivo_storage_path?.startsWith('modelos-v2/'))}
               canManage={!!canManageIts}
               busyId={itBusyId}
               onStructure={id=>void structureItVersion(id)}

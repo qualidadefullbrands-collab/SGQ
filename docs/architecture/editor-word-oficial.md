@@ -1,0 +1,4 @@
+# Editor Word integrado ao SGQ
+
+A nova área está em Instruções técnicas > Nova IT / Gerar Word, com acesso de gestor/administrador.
+O acervo anterior permanece intacto e acessível. Modelos novos são armazenados no bucket privado it-documentos, prefixo modelos-v2, como rascunhos, sem extração externa automática. Revisão e publicação continuam no fluxo documental existente. A geração do Word a partir de um laudo importado é um documento em elaboração, não altera a inspeção real. Assinatura gráfica local exige confirmação; não é assinatura autenticada ou certificada. A aprovação real de inspeções permanece no fluxo existente. O painel Omie foi retirado de Processos; consulta direta FST e caixa de pedidos sob demanda são mantidas. Não há alteração de schema, serviço adicional ou dados do cliente no repositório.

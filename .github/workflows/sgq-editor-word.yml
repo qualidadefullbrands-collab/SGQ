@@ -1,0 +1,20 @@
+name: SGQ · Editor Word oficial
+on:
+  push:
+    branches: [feat/sgq-editor-word-oficial, main]
+    paths: ['public/editor-word/**', 'tests/word-workspace.py', '.github/workflows/sgq-editor-word.yml']
+  pull_request:
+    paths: ['public/editor-word/**', 'tests/word-workspace.py', '.github/workflows/sgq-editor-word.yml']
+jobs:
+  preview-word:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install python-docx==1.2.0 playwright==1.58.0
+      - run: python -m playwright install --with-deps chromium
+      - run: node --check public/editor-word/app.js && node --check public/editor-word/word.js
+      - run: python tests/word-workspace.py
