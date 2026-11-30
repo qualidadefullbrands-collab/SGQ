@@ -107,7 +107,7 @@ function InspectionMenu({inspection,process,canDelete,deletingProcessId,onReuseP
 export default function InspectionsKanban({
   inspections,processes,canDelete,deletingProcessId,canMove=false,movingInspectionId=null,onMove,
   mode='page',initialView='processos',externalQuery,focusProcessId=null,onViewAll,onOpen,onCreate,onReuseProcess,onEditProcess,
-  onDeleteProcess,onDeleteInspection,onEditInspection,onReclassify,formatFst,itemLinks=[],itemLinksLoading=false
+  onDeleteProcess,onDeleteInspection,onEditInspection,formatFst,itemLinks=[],itemLinksLoading=false
 }:Props){
   const [query,setQuery]=useState('')
   const [view,setView]=useState<'processos'|'kanban'>(initialView)
@@ -242,7 +242,7 @@ export default function InspectionsKanban({
             <div className="sgq-process-node-summary"><span>{entry.subprocesses.length} entrada(s)</span><span className={'sgq-process-status '+(entry.allCompleted?'is-complete':'')}>{progressLabel}</span></div>
             <div className="sgq-process-node-actions">
               {canMove&&<><button type="button" onClick={()=>onReuseProcess(process.id)}><Plus size={18}/> Nova entrada</button>
-              <button type="button" className="sgq-edit-process-button" onClick={()=>onEditProcess(process.id)}><Edit3 size={18}/> Editar FST</button></>}
+              <button type="button" className="sgq-edit-process-button" onClick={()=>onEditProcess(process.id)}><Edit3 size={18}/> Editar processo</button></>}
               {canDelete&&<button type="button" className="sgq-process-danger" disabled={deletingProcessId!==null} onClick={()=>onDeleteProcess(process.id)} title={'Excluir '+processLabel}><Trash2 size={15}/></button>}
             </div>
           </div>
@@ -273,8 +273,7 @@ export default function InspectionsKanban({
                 </div>
                 {sub.items.map(item=><div className="sgq-subprocess-inspection" key={item.id}>
                   <div className="sgq-entry-actions">
-                  {canMove&&onEditInspection&&<button type="button" onClick={()=>onEditInspection(item.id)}><Edit3 size={17}/> Editar entrada</button>}
-                  {canMove&&onReclassify&&<button type="button" onClick={()=>onReclassify(item.id)}><Package size={17}/> Alterar classificação</button>}
+                  {canMove&&onEditInspection&&<button type="button" onClick={()=>onEditInspection(item.id)}><Edit3 size={17}/> Editar processo</button>}
                   </div>
                   <button type="button" className="sgq-open-entry" onClick={()=>onOpen(item.id)}>{item.status==='concluida'?<CheckCircle2 size={15}/>:<ChevronRight size={15}/>} Abrir inspeção</button>
                 </div>)}
