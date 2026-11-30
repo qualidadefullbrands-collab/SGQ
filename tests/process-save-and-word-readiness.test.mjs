@@ -136,7 +136,7 @@ test('Word errors and actual pending items are visible and retryable without byp
  assert.match(app,/async function refreshWordStatus\(/)
  assert.match(reportPanel,/Não foi possível verificar o documento/)
  assert.match(reportPanel,/status!\.pending\.map\(/)
- assert.match(reportPanel,/A falha na consulta não significa que a inspeção esteja incompleta/)
+ assert.match(reportPanel,/Falha na consulta; não significa inspeção incompleta/)
  assert.match(app,/if\(response.status===409\)void refreshWordStatus\(\)/)
  assert.match(app,/<ReportReadinessPanel/)
  assert.doesNotMatch(app,/if\(!wordStatus\?\.ready\)/)
