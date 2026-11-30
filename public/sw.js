@@ -1,5 +1,5 @@
 // SGQ unified navigation: do not keep stale HTML or private API responses in offline cache.
-const CACHE='sgq-shell-v5-20261113-blind-inventory-save';
+const CACHE='sgq-shell-v6-20261130-word-editor';
 const APP_SHELL=['/','/index.html','/manifest.webmanifest','/sgq-icon.svg'];
 self.addEventListener('install',(event)=>{
   event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(APP_SHELL)).catch(()=>undefined));
@@ -15,6 +15,7 @@ self.addEventListener('fetch',(event)=>{
   const url=new URL(request.url);
   // Supabase sessions, API calls and all external origins always use the network.
   if(url.origin!==self.location.origin||url.pathname.startsWith('/api/'))return;
+  if(url.pathname.startsWith('/editor-word/'))return;
   if(request.mode==='navigate'){
     event.respondWith(fetch(request,{cache:'no-store'}).then(response=>{
       if(response.ok){

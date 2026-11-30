@@ -694,7 +694,7 @@ app.MapGet("/api/app/catalogos", async (HttpRequest request,IHttpClientFactory f
         var client=factory.CreateClient("supabase");
         await CurrentUserId(client,token);
         var its=RestAsync(client,token,HttpMethod.Get,"it_versoes",
-            "select=id,versao,status,vigencia,nivel_inspecao_padrao,leitura_ia_status,arquivo_nome,instrucoes_trabalho(codigo,titulo)&order=criado_em.desc");
+            "select=id,versao,status,vigencia,nivel_inspecao_padrao,leitura_ia_status,arquivo_nome,arquivo_storage_path,instrucoes_trabalho(codigo,titulo)&order=criado_em.desc");
         var groups=RestAsync(client,token,HttpMethod.Get,"grupos_inspecao",
             "select=id,nome,codigo,tipo,status,tamanho_lote_estatistico,processo_id,subprocesso_codigo,nota_fiscal,origem,transporte,chegada_cd,processos(codigo,cliente,excluido_em)&order=criado_em.desc");
         await Task.WhenAll(its,groups);
@@ -4341,9 +4341,22 @@ app.MapPost("/api/its/cadastrar", async (RegisterItRequest input,HttpRequest req
         if(string.IsNullOrWhiteSpace(input.Codigo)||string.IsNullOrWhiteSpace(input.Titulo)||string.IsNullOrWhiteSpace(input.Versao)||string.IsNullOrWhiteSpace(input.ArquivoStoragePath))
             return Results.Json(Error("Código, título, versão e arquivo são obrigatórios."),statusCode:400);
 
+        if(input.SomenteRascunho)
+        {
+            var userId=await CurrentUserId(client,token);
+            var profiles=await RestAsync(client,token,HttpMethod.Get,"profiles",$"select=perfil,ativo&id=eq.{Uri.EscapeDataString(userId)}&ativo=is.true&limit=1");
+            var (profile,authorized)=FirstRow(profiles);
+            if(!authorized||profile!.Value.GetProperty("perfil").GetString() is not ("administrador" or "gestor"))
+                return Results.Json(Error("Somente administrador ou gestor pode cadastrar modelos de IT."),statusCode:403);
+            if(!input.ArquivoStoragePath.StartsWith("modelos-v2/"+userId+"/",StringComparison.Ordinal)||
+                !Regex.IsMatch(input.ArquivoStoragePath,@"^modelos-v2/[0-9a-f-]{36}/[0-9a-f-]{36}\.docx$",RegexOptions.IgnoreCase))
+                return Results.Json(Error("Caminho do modelo inválido."),statusCode:400);
+        }
         var itRows=await RestAsync(client,token,HttpMethod.Post,"instrucoes_trabalho","on_conflict=codigo&select=id",
             new {codigo=input.Codigo.Trim(),titulo=input.Titulo.Trim(),ativo=true},
-            "resolution=merge-duplicates,return=representation");
+            input.SomenteRascunho?"resolution=ignore-duplicates,return=representation":"resolution=merge-duplicates,return=representation");
+        if(input.SomenteRascunho&&!FirstRow(itRows).Item2)
+            itRows=await RestAsync(client,token,HttpMethod.Get,"instrucoes_trabalho",$"select=id&codigo=eq.{Uri.EscapeDataString(input.Codigo.Trim())}&limit=1");
         var (it,found)=FirstRow(itRows);
         if(!found) throw new InvalidOperationException("Falha ao cadastrar IT.");
         var itId=it!.Value.GetProperty("id").GetString()!;
@@ -4363,6 +4376,8 @@ app.MapPost("/api/its/cadastrar", async (RegisterItRequest input,HttpRequest req
         if(!vf) throw new InvalidOperationException("Falha ao criar versão da IT.");
         var versionId=version!.Value.GetProperty("id").GetString()!;
 
+        if(input.SomenteRascunho)
+            return Results.Ok(new {data=new {id=versionId,status="rascunho"},error=(object?)null});
         object? structure=null;
         string? structureError=null;
         try
@@ -4797,6 +4812,7 @@ public sealed class StockMoveRequest
 }
 public sealed class RegisterItRequest
 {
+    public bool SomenteRascunho { get; set; }
     public string Codigo { get; set; } = "";
     public string Titulo { get; set; } = "";
     public string Versao { get; set; } = "";
