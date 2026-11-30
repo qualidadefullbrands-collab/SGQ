@@ -824,3 +824,30 @@ body:has(.sgq-operational-shell){background:#f5f7f9!important}
 .sgq-operational-shell .sgq-process-edit-dialog h2,.sgq-operational-shell .inspection-edit-modal h2{font-size:24px}
 .sgq-operational-shell .sgq-process-edit-dialog p{font-size:16px;line-height:1.5}
 @media(max-width:850px){.sgq-operational-shell[data-sgq-screen] .sgq-side-nav>button{font-size:16px}.sgq-operational-shell[data-sgq-screen] .sgq-topbar-context strong{font-size:18px}.sgq-operational-shell .sgq-process-node-heading{padding:14px}.sgq-operational-shell .sgq-entry-actions{width:100%}.sgq-operational-shell .sgq-entry-actions button{flex:1 1 auto}}
+
+/* Full-card status treatment. Keep the outline visible on all four sides,
+   expanded/collapsed, on hover and on keyboard focus. */
+.sgq-operational-shell[data-sgq-screen] .sgq-process-tree [data-process-tone="approved"]{--process-outline:#19763e;--process-tint:#eef9f1}
+.sgq-operational-shell[data-sgq-screen] .sgq-process-tree [data-process-tone="rejected"]{--process-outline:#b42331;--process-tint:#fff1f2}
+.sgq-operational-shell[data-sgq-screen] .sgq-process-tree [data-process-tone="active"]{--process-outline:#215e9f;--process-tint:#eef5ff}
+.sgq-operational-shell[data-sgq-screen] .sgq-process-tree [data-process-tone="pending"]{--process-outline:#718096;--process-tint:#f4f6f8}
+.sgq-operational-shell[data-sgq-screen] .sgq-process-tree :is(article.sgq-process-node,section.sgq-subprocess-node)[data-process-tone]{
+ border:4px solid var(--process-outline)!important;
+ border-radius:12px!important;
+ background:var(--process-tint)!important;
+ box-shadow:none!important;
+}
+.sgq-operational-shell[data-sgq-screen] .sgq-process-tree article.sgq-process-node[data-process-tone]>.sgq-process-node-heading,
+.sgq-operational-shell[data-sgq-screen] .sgq-process-tree section.sgq-subprocess-node[data-process-tone]>.sgq-subprocess-node-heading{
+ background:var(--process-tint)!important;
+}
+.sgq-operational-shell[data-sgq-screen] .sgq-process-tree article.sgq-process-node[data-process-tone]>.sgq-process-children{
+ background:var(--process-tint)!important;
+ border-top:1px solid var(--process-outline);
+}
+.sgq-operational-shell[data-sgq-screen] .sgq-process-tree section.sgq-subprocess-node[data-process-tone]>.sgq-subprocess-inspection{
+ background:var(--process-tint)!important;
+ border-top:1px solid var(--process-outline);
+}
+.sgq-operational-shell[data-sgq-screen] .sgq-process-tree .sgq-process-node{margin-bottom:8px}
+.sgq-operational-shell[data-sgq-screen] .sgq-process-tree .sgq-subprocess-node{margin-bottom:4px}
