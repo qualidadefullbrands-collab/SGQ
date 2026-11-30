@@ -34,8 +34,8 @@ export default function ReportReadinessPanel({
         <div>
           <h2 id="sgq-report-title">Laudo de inspeção</h2>
           <p>{consolidated
-            ? 'Documento consolidado por FST, incluindo as entradas vinculadas.'
-            : 'Arquivo Word gerado sob demanda a partir da inspeção e da IT vinculada.'}</p>
+            ? 'Word consolidado por FST.'
+            : 'Word da inspeção e IT vinculada.'}</p>
         </div>
       </div>
       <div className={'sgq-report-state sgq-report-state-' + state} role="status" aria-live="polite">
@@ -43,14 +43,14 @@ export default function ReportReadinessPanel({
           state === 'erro' || state === 'pendencias' ? <AlertCircle size={19} aria-hidden="true" /> :
             <FileText size={19} aria-hidden="true" />}
         <div>
-          <strong>{state === 'pronto' ? 'Verificação documental concluída'
+          <strong>{state === 'pronto' ? 'Sem pendências identificadas'
             : state === 'pendencias' ? 'Pendências identificadas'
               : state === 'erro' ? 'Não foi possível verificar o documento'
-                : 'Verificação documental não realizada'}</strong>
-          <p>{state === 'pronto' ? 'O serviço não identificou pendências nesta consulta. A geração também é validada pelo servidor.'
-            : state === 'pendencias' ? 'Confira os itens abaixo. A análise não altera os dados da inspeção.'
-              : state === 'erro' ? 'A falha na consulta não significa que a inspeção esteja incompleta.'
-                : 'Você pode conferir pendências antes de gerar o Word. A verificação não é obrigatória.'}</p>
+                : 'Ainda não verificado'}</strong>
+          <p>{state === 'pronto' ? 'A geração também é validada pelo servidor.'
+            : state === 'pendencias' ? 'Confira os itens abaixo.'
+              : state === 'erro' ? 'Tente verificar novamente.'
+                : 'Verificação opcional antes de gerar o Word.'}</p>
         </div>
       </div>
       {status?.error && <p className="sgq-report-error" role="alert">{status.error}</p>}
