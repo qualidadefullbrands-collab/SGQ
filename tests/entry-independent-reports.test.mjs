@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
+import {runInNewContext} from 'node:vm'
 
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8')
 const api=read('backend/Sgq.Api/Program.cs')
@@ -52,7 +53,8 @@ test('SGQ entry names, photo theme, and editable IT interface are preserved',()=
  assert.match(ui,/FST já cadastrado/)
  assert.match(ui,/Prosseguir com processo/)
  assert.match(ui,/confirmedFstEntry\.current=prompt\.processId\+':'\+prompt\.letter/)
- assert.match(ui,/if\(prompt\.existingInspectionId\)\{resetNewInspection\(\);void openInspection\(prompt\.existingInspectionId\);return\}/)
+ assert.doesNotMatch(ui,/prompt\.existingInspectionId/)
+ assert.match(ui,/onClick=\{\(\)=>\{setExistingFstPrompt\(null\);confirmedFstEntry\.current=''\}\}/)
  assert.match(photos,/sgq-mobile-photo sgq-operational-shell/)
  assert.match(editor,/Em Revisão/)
  assert.match(editor,/Rascunho/)
@@ -69,4 +71,40 @@ test('new inspection retains original FST and entry form controls',()=>{
  assert.match(ui,/old\.processoId===existing\.id\?old\.subprocessoCodigo:nextSubprocessFor\(existing\)/)
  assert.match(ui,/if\(existing&&!editingProcessId&&!editingInspectionId&&!codigoPedido&&inspection\.processoId!==existing\.id\)/)
  assert.doesNotMatch(ui,/<label>Entrada<input[^>]*readOnly/)
+})
+
+test('FST lookup prompts only when a typed existing FST has not been linked or confirmed',()=>{
+ // Execute the actual lookup decision up to the first Omie request, without credentials or network.
+ const start=ui.indexOf('    const existing=processes.find',ui.indexOf('async function lookupFstClient('))
+ const end=ui.indexOf('    if(!codigoPedido && (omieSkuReview',start)
+ assert.ok(start>=0&&end>start)
+ const decide=ui.slice(start,end)
+ const fstCodeBody=ui.split('function fstCode(value: string | null | undefined) {')[1]?.split('\n}')[0]
+ assert.ok(fstCodeBody)
+ const nextBody=ui.split('function nextSubprocessFor(p:ProcessRow){')[1]?.split('\n  }')[0]
+ assert.ok(nextBody)
+ const run=(overrides={})=>{
+  const state={code:'26151',codigoPedido:undefined,editingProcessId:null,editingInspectionId:null,
+   processes:[{id:'p',codigo:'FST26151'}],
+   inspections:[{status:'concluida',grupos_inspecao:{processo_id:'p',subprocesso_codigo:'A'}}],
+   inspection:{processoId:'',subprocessoCodigo:'A'},confirmedFstEntry:{current:''},
+   ...overrides}
+  let prompt=null
+  const result=runInNewContext(`
+   function fstCode(value){${fstCodeBody}}
+   function parentFstCode(raw){return fstCode(raw).replace(/-[A-Z]$/i,'')}
+   function nextSubprocessFor(p){${nextBody}}
+   (function(){${decide};return 'continue'})()
+  `,{...state,setExistingFstPrompt:p=>{prompt=p}})
+  return {prompt,result}
+ }
+ assert.equal(run({code:'99999'}).result,'continue')
+ assert.equal(run().prompt?.letter,'B')
+ assert.equal(run({confirmedFstEntry:{current:'p:B'}}).result,'continue')
+ assert.equal(run({inspection:{processoId:'p',subprocessoCodigo:'C'}}).result,'continue')
+ assert.equal(run({editingInspectionId:'i'}).result,'continue')
+ assert.equal(run({codigoPedido:123}).result,'continue')
+ assert.equal(run({code:'26151-A'}).prompt?.occupied,true)
+ assert.equal(run({code:'26151-A',confirmedFstEntry:{current:'p:A'}}).result,'continue')
+ assert.match(api,/usedSubs\.Contains\(subCode\)/)
 })
