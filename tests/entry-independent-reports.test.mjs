@@ -59,3 +59,14 @@ test('SGQ entry names, photo theme, and editable IT interface are preserved',()=
  assert.doesNotMatch(editor,/Editor de IT · Demonstração com documento oficial/)
  assert.doesNotMatch(editor,/Nenhum ajuste salva ou publica a IT original/)
 })
+
+// The FST confirmation must not remove or lock the existing data-entry controls.
+test('new inspection retains original FST and entry form controls',()=>{
+ assert.match(ui,/Reutilizar último FST/)
+ assert.match(ui,/Usar processo existente/)
+ assert.match(ui,/<select value=\{inspection\.subprocessoCodigo\} disabled=\{!!editingProcessId\|\|!!editingInspectionId\}/)
+ assert.match(ui,/onChange=\{e=>setInspection\(\{\.\.\.inspection,subprocessoCodigo:e\.target\.value,notaFiscal:''\}\)\}/)
+ assert.match(ui,/old\.processoId===existing\.id\?old\.subprocessoCodigo:nextSubprocessFor\(existing\)/)
+ assert.match(ui,/if\(existing&&!editingProcessId&&!editingInspectionId&&!codigoPedido&&inspection\.processoId!==existing\.id\)/)
+ assert.doesNotMatch(ui,/<label>Entrada<input[^>]*readOnly/)
+})
