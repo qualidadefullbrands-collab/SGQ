@@ -623,7 +623,7 @@ export default function App() {
   const [kanbanMovingId,setKanbanMovingId]=useState<string|null>(null)
   const kanbanMoveLock=useRef<string|null>(null)
   const [processLookupBusy,setProcessLookupBusy]=useState(false)
-  const [existingFstPrompt,setExistingFstPrompt]=useState<{code:string;processId:string;letter:string;existingInspectionId:string|null}|null>(null)
+  const [existingFstPrompt,setExistingFstPrompt]=useState<{code:string;processId:string;letter:string;occupied:boolean}|null>(null)
   const confirmedFstEntry=useRef('')
   const [processLookupMessage,setProcessLookupMessage]=useState('')
   const [editingInspectionId,setEditingInspectionId]=useState<string|null>(null)
@@ -2020,9 +2020,9 @@ export default function App() {
     const existing=processes.find(p=>parentFstCode(p.codigo)===parentFstCode(code))
     const letter=existing?(code.match(/-([A-Z])$/)?.[1]??(inspection.processoId===existing.id?inspection.subprocessoCodigo:nextSubprocessFor(existing))):'A'
     if(existing&&!editingProcessId&&!editingInspectionId&&!codigoPedido&&inspection.processoId!==existing.id){
-      const occupied=inspections.find(i=>i.grupos_inspecao?.processo_id===existing.id&&i.grupos_inspecao?.subprocesso_codigo===letter&&i.status!=='cancelada')
-      if(occupied||confirmedFstEntry.current!==existing.id+':'+letter){
-        setExistingFstPrompt({code,processId:existing.id,letter,existingInspectionId:occupied?.id??null})
+      const occupied=inspections.some(i=>i.grupos_inspecao?.processo_id===existing.id&&i.grupos_inspecao?.subprocesso_codigo===letter)
+      if(confirmedFstEntry.current!==existing.id+':'+letter){
+        setExistingFstPrompt({code,processId:existing.id,letter,occupied})
         return
       }
     }
@@ -2705,7 +2705,7 @@ export default function App() {
     e.preventDefault()
     if(!canWrite||!userId||inspectionBusy||submitLock.current)return
     if(!editingInspectionId&&!editingProcessId){
-      if(existingFstPrompt||processLookupBusy)return
+      if(existingFstPrompt)return
       const base=parentFstCode(inspection.codigo)
       const p=base?processes.find(p=>parentFstCode(p.codigo)===base):undefined
       if(p){
@@ -3843,18 +3843,17 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
       {existingFstPrompt && tab==='nova' && <div className="sgq-dialog-backdrop" role="presentation">
         <div className="sgq-dialog" role="alertdialog" aria-modal="true" aria-label="FST já cadastrado">
           <div className="sgq-dialog-symbol"><ClipboardCheck size={24}/></div><h2>FST já cadastrado</h2>
-          <p>{existingFstPrompt.existingInspectionId
-            ?formatFst(parentFstCode(existingFstPrompt.code))+'-'+existingFstPrompt.letter+' já possui uma inspeção. Deseja abrir o registro existente?'
+          <p>{existingFstPrompt.occupied
+            ?formatFst(parentFstCode(existingFstPrompt.code))+' já está cadastrado e o processo '+existingFstPrompt.letter+' já existe. Deseja prosseguir e conferir a entrada no formulário?'
             :formatFst(parentFstCode(existingFstPrompt.code))+' já está cadastrado. Deseja prosseguir com o processo '+existingFstPrompt.letter+'?'}</p>
           <div className="row-actions">
-            <button className="secondary" type="button" onClick={()=>{setExistingFstPrompt(null);confirmedFstEntry.current='';setInspection(old=>({...old,codigo:'',processoId:'',subprocessoCodigo:'A'}))}}>Cancelar</button>
+            <button className="secondary" type="button" onClick={()=>{setExistingFstPrompt(null);confirmedFstEntry.current=''}}>Cancelar</button>
             <button className="primary" type="button" autoFocus onClick={()=>{
               const prompt=existingFstPrompt
               setExistingFstPrompt(null)
-              if(prompt.existingInspectionId){resetNewInspection();void openInspection(prompt.existingInspectionId);return}
               confirmedFstEntry.current=prompt.processId+':'+prompt.letter
               void lookupFstClient(prompt.code)
-            }}>{existingFstPrompt.existingInspectionId?'Abrir inspeção':'Prosseguir com processo '+existingFstPrompt.letter}</button>
+            }}>{existingFstPrompt.occupied?'Prosseguir':'Prosseguir com processo '+existingFstPrompt.letter}</button>
           </div>
         </div>
       </div>}
