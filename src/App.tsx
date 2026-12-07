@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { Bell, Boxes, Camera, CheckCircle2, ChevronDown, ChevronRight, ClipboardCheck, Edit3, RefreshCw, FileDown, FileText, LogOut, PackageSearch, Play, Plus, QrCode, Search, ShieldCheck, Sparkles, Trash2, Upload, Warehouse, Wrench, LayoutDashboard, BarChart3, Settings2, CloudOff, CloudUpload, X } from 'lucide-react'
+import { Bell, Boxes, Camera, CheckCircle2, ChevronDown, ChevronRight, ClipboardCheck, Copy, Edit3, RefreshCw, FileDown, FileText, LogOut, PackageSearch, Play, Plus, QrCode, Search, ShieldCheck, Sparkles, Trash2, Upload, Warehouse, Wrench, LayoutDashboard, BarChart3, Settings2, CloudOff, CloudUpload, X } from 'lucide-react'
 import { apiGet, apiPost, apiPut, apiUrl, supabase, authClient } from './lib/supabase'
 import {useEquipmentList,equipmentFit} from './equipamentos/equipmentData'
 import {saveOfflineDraft,readOfflineDraft,clearOfflineDraft,enqueueOfflineOperation,offlineOperations,connectionFailure,retryOfflinePhotoOperation,type OfflineOperation} from './lib/offline'
@@ -1716,7 +1716,7 @@ export default function App() {
       return
     }
     if(processes.some(p=>parentFstCode(p.codigo)===codigo)){
-      void lookupFstClient(inspection.codigo)
+      setPopupMessage('Este FST já existe. Selecione o processo na lista.')
       return
     }
     setInspectionBusy(true)
@@ -2018,8 +2018,8 @@ export default function App() {
     // Never restart a request or discard a quantity review already on screen.
     if(fstLookupInFlight.current===lookupKey)return
     const existing=processes.find(p=>parentFstCode(p.codigo)===parentFstCode(code))
-    const letter=existing?(code.match(/-([A-Z])$/)?.[1]??nextSubprocessFor(existing)):'A'
-    if(existing&&!editingProcessId&&!editingInspectionId&&!codigoPedido){
+    const letter=existing?(code.match(/-([A-Z])$/)?.[1]??(inspection.processoId===existing.id?inspection.subprocessoCodigo:nextSubprocessFor(existing))):'A'
+    if(existing&&!editingProcessId&&!editingInspectionId&&!codigoPedido&&inspection.processoId!==existing.id){
       const occupied=inspections.find(i=>i.grupos_inspecao?.processo_id===existing.id&&i.grupos_inspecao?.subprocesso_codigo===letter&&i.status!=='cancelada')
       if(occupied||confirmedFstEntry.current!==existing.id+':'+letter){
         setExistingFstPrompt({code,processId:existing.id,letter,existingInspectionId:occupied?.id??null})
@@ -2041,7 +2041,7 @@ export default function App() {
     if(existing){
       setInspection(old=>parentFstCode(old.codigo)===parentFstCode(code)?{
         ...old,processoId:existing.id,itVersionId:existing.it_versao_id??old.itVersionId,
-        subprocessoCodigo:editingInspectionId||editingProcessId?old.subprocessoCodigo:letter,cliente:old.cliente||existing.cliente||'',
+        subprocessoCodigo:code.match(/-([A-Z])$/)?.[1]??(old.processoId===existing.id?old.subprocessoCodigo:nextSubprocessFor(existing)),cliente:old.cliente||existing.cliente||'',
         notaFiscal:old.notaFiscal,origem:old.origem,
         transporte:old.transporte,chegadaCd:old.chegadaCd
       }:old)
@@ -2709,9 +2709,7 @@ export default function App() {
       const base=parentFstCode(inspection.codigo)
       const p=base?processes.find(p=>parentFstCode(p.codigo)===base):undefined
       if(p){
-        const letter=fstCode(inspection.codigo).match(/-([A-Z])$/)?.[1]??nextSubprocessFor(p)
-        const occupied=inspections.some(i=>i.grupos_inspecao?.processo_id===p.id&&i.grupos_inspecao?.subprocesso_codigo===letter&&i.status!=='cancelada')
-        if(occupied||confirmedFstEntry.current!==p.id+':'+letter||inspection.processoId!==p.id||inspection.subprocessoCodigo!==letter){
+        if(inspection.processoId!==p.id){
           void lookupFstClient(inspection.codigo)
           return
         }
@@ -4006,6 +4004,7 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
             </div>
             <div className="row-actions">
               
+              {processes[0] && <button className="secondary" type="button" onClick={()=>reuseProcess(processes[0])}><Copy size={16}/> Reutilizar último FST</button>}
               {inspection.processoId && <button className="secondary" type="button" onClick={resetNewInspection}>Novo processo</button>}
               {!inspection.processoId && !editingInspectionId && !editingProcessId && <button className="secondary" type="button"
                 disabled={inspectionBusy||!parentFstCode(inspection.codigo)||!inspection.itVersionId}
@@ -4026,12 +4025,20 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
                 {inspection.processoId && <span className="pill">Processo existente</span>}
               </div>
               <div className="form-grid">
+                {!editingInspectionId && !editingProcessId && processes.length>0 && <label className="span-2">Usar processo existente
+                  <select value={inspection.processoId} onChange={e=>{
+                    const p=processes.find(p=>p.id===e.target.value)
+                    if(p)reuseProcess(p);else resetNewInspection()
+                  }}>
+                    <option value="">Novo Processo</option>
+                    {processes.map(p=><option key={p.id} value={p.id}>{formatFst(p.codigo)} · {p.cliente||'Cliente não informado'}</option>)}
+                  </select>
+                </label>}
                 <div className="sgq-fst-field">
                   <label htmlFor="sgq-fst-input">Processo</label>
                   <div className="sgq-fst-controls">
-                    <div className="fst-input"><span>FST</span><input id="sgq-fst-input" value={inspection.codigo} onChange={(e)=>{const inputValue=e.target.value;confirmedFstEntry.current='';setExistingFstPrompt(null);fstLookupRequest.current++;fstNfeRequest.current++;fstLookupInFlight.current=null;setProcessLookupBusy(false);setProcessLookupMessage('');setOmieSkuImport(null);setOmieSkuReview(null);setOmieSkuReviewError('');setOmieOrderPickerOpen(false);setOmieOrders(null);setOmieSelectedOrder('');setSkuRows(rows=>{const retained=rows.filter(row=>!row.omieSourceFst||row.omieSourceFst===fstCode(inputValue));return retained.length?retained:[emptySku()]});setInspection(current=>{const prev=autoNfeRef.current;const clear=prev&&fstCode(inputValue)!==prev.fst&&current.notaFiscal===prev.numero;if(clear)autoNfeRef.current=null;return {...current,codigo:inputValue,processoId:parentFstCode(inputValue)===parentFstCode(current.codigo)?current.processoId:'',
+                    <div className="fst-input"><span>FST</span><input id="sgq-fst-input" value={inspection.codigo} onChange={(e)=>{const inputValue=e.target.value;if(fstCode(inputValue)!==fstCode(inspection.codigo)){confirmedFstEntry.current='';setExistingFstPrompt(null)}fstLookupRequest.current++;fstNfeRequest.current++;fstLookupInFlight.current=null;setProcessLookupBusy(false);setProcessLookupMessage('');setOmieSkuImport(null);setOmieSkuReview(null);setOmieSkuReviewError('');setOmieOrderPickerOpen(false);setOmieOrders(null);setOmieSelectedOrder('');setSkuRows(rows=>{const retained=rows.filter(row=>!row.omieSourceFst||row.omieSourceFst===fstCode(inputValue));return retained.length?retained:[emptySku()]});setInspection(current=>{const prev=autoNfeRef.current;const clear=prev&&fstCode(inputValue)!==prev.fst&&current.notaFiscal===prev.numero;if(clear)autoNfeRef.current=null;return {...current,codigo:inputValue,processoId:parentFstCode(inputValue)===parentFstCode(current.codigo)?current.processoId:'',
                   itVersionId:parentFstCode(inputValue)===parentFstCode(current.codigo)?current.itVersionId:'',
-                   subprocessoCodigo:parentFstCode(inputValue)===parentFstCode(current.codigo)?current.subprocessoCodigo:'A',
                   notaFiscal:clear?'':current.notaFiscal}})}} onBlur={e=>void lookupFstClient(e.target.value)} placeholder="Número FST"/></div>
                     <button type="button" className="secondary sgq-fst-retry" disabled={processLookupBusy||!fstCode(inspection.codigo)}
                       onMouseDown={e=>e.preventDefault()} onClick={()=>void lookupFstClient(inspection.codigo)} title="Buscar cliente e SKUs no Omie">
@@ -4043,7 +4050,12 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
 
 
                 </div>
-                <label>Entrada<input value={inspection.subprocessoCodigo} readOnly/></label>
+                <label>Entrada
+                  <select value={inspection.subprocessoCodigo} disabled={!!editingProcessId||!!editingInspectionId}
+                    onChange={e=>setInspection({...inspection,subprocessoCodigo:e.target.value,notaFiscal:''})}>
+                    {Array.from({length:26},(_,i)=>String.fromCharCode(65+i)).map(c=><option key={c} value={c}>{c}</option>)}
+                  </select>
+                </label>
                 {inheritedReference&&<div className="sgq-subprocess-inheritance span-2" role="note">
                   <strong>{inheritedReference.historical?'Referência histórica do FST':'Herdado de referência · Subprocesso '+inheritedReference.letter}</strong>
                   <span>{inheritedReference.historical?
