@@ -1,5 +1,5 @@
 // SGQ unified navigation: do not keep stale HTML or private API responses in offline cache.
-const CACHE='sgq-shell-v12-20261130-fluxo-fst';
+const CACHE='sgq-shell-v13-restaurar-formulario';
 const APP_SHELL=['/','/index.html','/manifest.webmanifest','/sgq-icon.svg'];
 self.addEventListener('install',(event)=>{
   event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(APP_SHELL)).catch(()=>undefined));
