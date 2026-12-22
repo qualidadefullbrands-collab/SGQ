@@ -184,6 +184,36 @@ class InspectionWordTests(unittest.TestCase):
         self.assertEqual(pics[0].width,pics[1].width)
         self.assertEqual(pics[0].height,pics[1].height)
 
+    def test_lots_and_received_quantities_follow_sku_in_saved_document(self):
+        template=Document()
+        table=template.add_table(rows=4,cols=2)
+        for row,label in zip(table.rows,("Lote","Quantidade recebida","Quantidade por caixa","Caixas recebidas")):
+            row.cells[0].text=label
+        stream=io.BytesIO()
+        template.save(stream)
+        payload=sample_payload()
+        payload["inspection"]["caixas_recebidas"]=None
+        item=payload["items"][0]
+        item.update(lote="0007",quantidade=20,quantidade_por_caixa=10,caixas_recebidas=2)
+
+        def values():
+            data=generate_inspection(stream.getvalue(),payload)
+            doc=Document(io.BytesIO(data))
+            return [row.cells[1].text for row in doc.tables[0].rows]
+
+        self.assertEqual(values(),["0007","20","10","2"])
+        payload["items"].append(dict(item,id="item-2",lote="B-02",quantidade=5,
+                                     quantidade_por_caixa=5,caixas_recebidas=1))
+        self.assertEqual(values(),["0007 / B-02","25","10 / 5","3"])
+        payload["inspection"]["caixas_recebidas"]=4
+        self.assertEqual(values()[3],"4")
+        payload["items"].extend([
+            dict(item,id="item-3",produto={"sku":"SKU5678"},lote=None),
+            dict(item,id="item-4",produto={"sku":"SKU9000"},lote="0100"),
+            dict(item,id="item-5",produto={"sku":"SKU9000"},lote="0100"),
+        ])
+        self.assertEqual(values()[0],"SKU1234 — 0007 / B-02\nSKU5678 — –\nSKU9000 — 0100")
+
     def test_multi_sku_client_codes_are_one_per_line(self):
         payload=sample_payload()
         payload["items"].extend([

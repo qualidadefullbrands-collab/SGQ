@@ -67,7 +67,7 @@ test('new inspection retains original FST and entry form controls',()=>{
  assert.match(ui,/Reutilizar último FST/)
  assert.match(ui,/Usar processo existente/)
  assert.match(ui,/<select value=\{inspection\.subprocessoCodigo\} disabled=\{!!editingProcessId\|\|!!editingInspectionId\}/)
- assert.match(ui,/onChange=\{e=>setInspection\(\{\.\.\.inspection,subprocessoCodigo:e\.target\.value,notaFiscal:''\}\)\}/)
+ assert.match(ui,/onChange=\{e=>\{invalidateEntryLookups\(\);setInspection\(\{\.\.\.inspection,subprocessoCodigo:e\.target\.value,notaFiscal:''\}\)\}\}/)
  assert.match(ui,/old\.processoId===existing\.id\?old\.subprocessoCodigo:nextSubprocessFor\(existing\)/)
  assert.match(ui,/if\(existing&&!editingProcessId&&!editingInspectionId&&!codigoPedido&&inspection\.processoId!==existing\.id\)/)
  assert.doesNotMatch(ui,/<label>Entrada<input[^>]*readOnly/)

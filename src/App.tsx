@@ -1642,15 +1642,26 @@ export default function App() {
     }
   }
 
+  // Changing entries may keep the same FST. Invalidate both stages, including
+  // a project response that has not started its NF-e lookup yet.
+  function invalidateEntryLookups(){
+    fstLookupRequest.current++
+    fstNfeRequest.current++
+    fstLookupInFlight.current=null
+    setProcessLookupBusy(false)
+    setProcessLookupMessage('')
+    autoNfeRef.current=null
+  }
+
   function resetNewInspection() {
     confirmedFstEntry.current='';setExistingFstPrompt(null)
     createRequestId.current=crypto.randomUUID()
     setItPorSku({});setNivelPorSku({});setBatchProgress('')
     setInheritedReference(null)
-    autoNfeRef.current=null
+    invalidateEntryLookups()
     setEditingInspectionId(null);setEditingProcessId(null);setActiveProductIndex(0);setExpandedSkuIndex(0)
     manualItSelection.current=false;lastItSuggested.current='';setItSuggestionNote('');setProcessLookupMessage('')
-    fstLookupRequest.current++;setOmieSkuImport(null);setOmieSkuReview(null);setOmieSkuReviewError('');setOmieOrderPickerOpen(false);setOmieOrders(null);setOmieSelectedOrder('')
+    setOmieSkuImport(null);setOmieSkuReview(null);setOmieSkuReviewError('');setOmieOrderPickerOpen(false);setOmieOrders(null);setOmieSelectedOrder('')
     setInspection({
       processoId: '', subprocessoCodigo: 'A', codigo: '', cliente: '', notaFiscal: '', origem: 'China', transporte: '', chegadaCd: '',
       dataInspecao: '', itVersionId: '', inspectionLevel: 'I', observacaoInterna: '',
@@ -1745,8 +1756,7 @@ export default function App() {
     setExistingFstPrompt(null)
     createRequestId.current=crypto.randomUUID()
     setItPorSku({});setNivelPorSku({});setBatchProgress('')
-    autoNfeRef.current=null
-    fstLookupRequest.current++
+    invalidateEntryLookups()
     setOmieSkuImport(null);setOmieSkuReview(null);setOmieSkuReviewError('');setOmieOrderPickerOpen(false);setOmieOrders(null);setOmieSelectedOrder('')
     setEditingInspectionId(null);setEditingProcessId(null)
     const previous=inspections.filter(i=>i.grupos_inspecao?.processo_id===p.id)
@@ -1992,7 +2002,7 @@ export default function App() {
     setProcessLookupMessage('')
   }
 
-  async function lookupFstNfe(code:string,lookupId:number){
+  async function lookupFstNfe(code:string,lookupId:number,formCode=code){
     // Supplier NF-e lookup is deliberately asynchronous and separate from SKU import.
     try{
       const {data,error}=await authClient.functions.invoke('sgq-omie-fst',
@@ -2001,8 +2011,11 @@ export default function App() {
       const numero=String(data?.numeroNota||'').trim()
       if(data?.status!=='matched'||!numero)return
       setInspection(current=>{
-        if(fstCode(current.codigo)!==code || current.notaFiscal.trim())return current
-        autoNfeRef.current={fst:code,numero}
+        if(lookupId!==fstNfeRequest.current)return current
+        if(fstCode(current.codigo)!==formCode || current.notaFiscal.trim())return current
+        if(fstCode(data.matchedCode)!==code)return current
+        if((code.match(/-([A-Z])$/)?.[1]??'A')!==current.subprocessoCodigo)return current
+        autoNfeRef.current={fst:formCode,numero}
         return {...current,notaFiscal:numero}
       })
     }catch{
@@ -2069,10 +2082,12 @@ export default function App() {
         return
       }
       if(!codigoPedido && Number.isFinite(Number(data.projectId))&&Number(data.projectId)>0){
-        const lastAttempt=fstNfeAttempt.current.get(code)??0
+        const entry=existing?letter:inspection.subprocessoCodigo
+        const invoiceCode=entry && entry!=='A' && !/-[A-Z]$/.test(code)?code+'-'+entry:code
+        const lastAttempt=fstNfeAttempt.current.get(invoiceCode)??0
         if(Date.now()-lastAttempt>120000){
-          fstNfeAttempt.current.set(code,Date.now())
-          void lookupFstNfe(code,++fstNfeRequest.current)
+          fstNfeAttempt.current.set(invoiceCode,Date.now())
+          void lookupFstNfe(invoiceCode,++fstNfeRequest.current,code)
         }
       }
       if(data.cliente)setInspection(old=>fstCode(old.codigo)===code?{...old,cliente:old.cliente||String(data.cliente)}:old)
@@ -2105,8 +2120,10 @@ export default function App() {
     }catch{
       if(requestId===fstLookupRequest.current)setProcessLookupMessage('Consulta ao Omie indisponível. Tente novamente.')
     }finally{
-      if(fstLookupInFlight.current===lookupKey)fstLookupInFlight.current=null
-      if(requestId===fstLookupRequest.current)setProcessLookupBusy(false)
+      if(requestId===fstLookupRequest.current){
+        if(fstLookupInFlight.current===lookupKey)fstLookupInFlight.current=null
+        setProcessLookupBusy(false)
+      }
     }
   }
 
@@ -4051,7 +4068,7 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
                 </div>
                 <label>Entrada
                   <select value={inspection.subprocessoCodigo} disabled={!!editingProcessId||!!editingInspectionId}
-                    onChange={e=>setInspection({...inspection,subprocessoCodigo:e.target.value,notaFiscal:''})}>
+                    onChange={e=>{invalidateEntryLookups();setInspection({...inspection,subprocessoCodigo:e.target.value,notaFiscal:''})}}>
                     {Array.from({length:26},(_,i)=>String.fromCharCode(65+i)).map(c=><option key={c} value={c}>{c}</option>)}
                   </select>
                 </label>

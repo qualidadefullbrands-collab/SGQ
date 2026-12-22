@@ -59,16 +59,16 @@ test('NF search is independently asynchronous and protects manually typed number
  assert.match(fn,/body:\{codigo:code,modo:'nfe'\}/)
  assert.match(fn,/if\(error\|\|lookupId!==fstNfeRequest\.current\)return/)
  assert.match(fn,/data\?\.status!=='matched'/)
- assert.match(fn,/fstCode\(current\.codigo\)!==code \|\| current\.notaFiscal\.trim\(\)/)
- assert.match(app,/void lookupFstNfe\(code,\+\+fstNfeRequest\.current\)/)
+ assert.match(fn,/fstCode\(current\.codigo\)!==formCode \|\| current\.notaFiscal\.trim\(\)/)
+ assert.match(app,/void lookupFstNfe\(invoiceCode,\+\+fstNfeRequest\.current,code\)/)
  assert.match(app,/autoNfeRef\.current=null;setInspection\(\{\.\.\.inspection,notaFiscal:e\.target\.value\}\)/)
  assert.match(app,/notaFiscal:clear\?'':current\.notaFiscal/)
 })
 
 test('NF lookup is independent from selecting a second Omie order',()=>{
  assert.match(app,/if\(!codigoPedido && Number\.isFinite\(Number\(data\.projectId\)\)/)
- assert.match(app,/void lookupFstNfe\(code,\+\+fstNfeRequest\.current\)/)
- assert.match(app,/fstNfeAttempt\.current\.get\(code\)/)
+ assert.match(app,/void lookupFstNfe\(invoiceCode,\+\+fstNfeRequest\.current,code\)/)
+ assert.match(app,/fstNfeAttempt\.current\.get\(invoiceCode\)/)
  assert.match(edge,/const receiptInFlight=new Map<number,Promise<any>>\(\)/)
  assert.match(edge,/if\(running\)return running/)
 })
@@ -102,4 +102,86 @@ test('Omie success is shared in flight and served from cache for duplicate calls
  assert.deepEqual(third,first)
  await omie(args[0],args[1],{nome_projeto:'FST26169-B'},args[3],args[4])
  assert.equal(calls,2)
+})
+
+
+function entryRace(){
+ const section=(start,end)=>{
+  const i=app.indexOf(start),j=app.indexOf(end,i)
+  assert.ok(i>=0&&j>i,start)
+  return app.slice(i,j)
+ }
+ const code=section('function invalidateEntryLookups()', 'function resetNewInspection()')+
+   section('async function lookupFstNfe(', 'async function saveProcessEdit(')
+ const js=ts.transpileModule(code,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText
+ const pending=[],noop=()=>{},ref=current=>({current})
+ const state={codigo:'99999',subprocessoCodigo:'A',notaFiscal:''}
+ const deps={
+   inspection:state,processes:[],fstCode:v=>String(v??'').replace(/^FST/,''),omieSkuReview:null,omieOrderPickerOpen:false,
+   fstLookupRequest:ref(0),fstNfeRequest:ref(0),fstLookupInFlight:ref(null),autoNfeRef:ref(null),
+   fstResponseCache:ref(new Map()),fstNfeAttempt:ref(new Map()),
+   authClient:{functions:{invoke:()=>new Promise(resolve=>pending.push(resolve))}},
+   setInspection:fn=>Object.assign(state,fn(state)),setProcessLookupBusy:v=>state.busy=v,
+   setProcessLookupMessage:noop,setOmieSkuImport:noop,setOmieSkuReview:noop,
+   setOmieOrderPickerOpen:noop,setOmieSkuReviewError:noop,setOmieOrders:noop
+ }
+ const api=new Function(...Object.keys(deps),js+'\nreturn {invalidateEntryLookups,lookupFstClient,lookupFstNfe}')(...Object.values(deps))
+ return {api,state,pending}
+}
+
+test('entry change invalidates a pending invoice on the same FST and preserves manual input',async()=>{
+ assert.match(app,/onChange=\{e=>\{invalidateEntryLookups\(\);setInspection\(\{\.\.\.inspection,subprocessoCodigo:e.target.value/)
+ const {state,api,pending}=entryRace()
+ const matched={data:{status:'matched',numeroNota:'111',matchedCode:'FST99999'}}
+ const first=api.lookupFstNfe(state.codigo,0)
+ api.invalidateEntryLookups()
+ state.subprocessoCodigo='B'
+ pending.shift()(matched)
+ await first
+ assert.equal(state.notaFiscal,'')
+ const second=api.lookupFstNfe(state.codigo,1)
+ pending.shift()(matched)
+ await second
+ assert.equal(state.notaFiscal,'')
+ const third=api.lookupFstNfe('99999-B',1,state.codigo)
+ state.notaFiscal='222'
+ pending.shift()({data:{...matched.data,matchedCode:'FST99999-B'}})
+ await third
+ assert.equal(state.notaFiscal,'222')
+})
+
+test('late project lookup cannot start NF-e search or release a newer request for the same FST',async()=>{
+ const {state,api,pending}=entryRace()
+ const first=api.lookupFstClient(state.codigo)
+ assert.equal(state.busy,true)
+ api.invalidateEntryLookups()
+ assert.equal(state.busy,false)
+ const second=api.lookupFstClient(state.codigo)
+ assert.equal(pending.length,2)
+ pending.shift()({data:{found:true,projectId:123}})
+ await first
+ assert.equal(state.busy,true)
+ await api.lookupFstClient(state.codigo)
+ assert.equal(pending.length,1)
+ pending.shift()({data:{found:false}})
+ await second
+ assert.equal(state.busy,false)
+})
+
+test('same parent FST permits immediate independent invoice lookup for entry B',async()=>{
+ const {state,api,pending}=entryRace()
+ const a=api.lookupFstClient(state.codigo)
+ pending.shift()({data:{found:true,projectId:123}})
+ await a
+ const lateA=pending.shift()
+ api.invalidateEntryLookups()
+ state.subprocessoCodigo='B'
+ await api.lookupFstClient(state.codigo)
+ assert.equal(pending.length,1)
+ lateA({data:{status:'matched',matchedCode:'FST99999',numeroNota:'111'}})
+ await Promise.resolve()
+ assert.equal(state.notaFiscal,'')
+ pending.shift()({data:{status:'matched',matchedCode:'FST99999-B',numeroNota:'222'}})
+ await Promise.resolve()
+ assert.equal(state.notaFiscal,'222')
 })
