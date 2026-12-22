@@ -185,7 +185,7 @@ class FullLocalIntegration(unittest.TestCase):
         r=self.http.post(self.api+f"/api/processos/{PROCESS}/laudo",
                         headers=self.headers(self.owner_token))
         doc,words=self.parse_docx(r)
-        for expected in ("FST99999-A","FST99999-B","QA-SKU-A","QA-SKU-B"):
+        for expected in ("FST99999-A","FST99999-B","QA-SKU-A","QA-SKU-B","QA-NF-001","QA-NF-002"):
             self.assertIn(expected,words)
         self.assertGreaterEqual(len(doc.inline_shapes),2)
         self.assertIn("IT001",unquote(r.headers["content-disposition"]))
@@ -198,6 +198,8 @@ class FullLocalIntegration(unittest.TestCase):
         doc,words=self.parse_docx(r)
         self.assertIn("QA-SKU-A",words)
         self.assertNotIn("QA-SKU-B",words)
+        self.assertIn("QA-NF-001",words)
+        self.assertNotIn("QA-NF-002",words)
         self.assertGreaterEqual(len(doc.inline_shapes),1)
 
     def test_09_second_real_user_cannot_read_another_owners_report(self):
