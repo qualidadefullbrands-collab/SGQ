@@ -743,7 +743,7 @@ def generate_inspection(template_bytes:bytes,payload:dict)->bytes:
     multi_sku=len(grouped)>1
 
     def sku_values(field,mode="sum"):
-        if not multi_sku:
+        if len(items)<=1:
             return whole_number(first_item.get(field))
         lines=[]
         for sku,records in grouped.items():
@@ -757,7 +757,15 @@ def generate_inspection(template_bytes:bytes,payload:dict)->bytes:
                     try: numbers.append(Decimal(str(value).replace(",", ".")))
                     except InvalidOperation: pass
                 result=whole_number(sum(numbers)) if numbers else EMPTY
-            lines.append(f"{sku} — {result}")
+            lines.append(f"{sku} — {result}" if multi_sku else result)
+        return "\n".join(lines)
+
+    def sku_lots():
+        # Lot identifiers are text. Preserve leading zeroes, order and missing values.
+        lines=[]
+        for sku,records in grouped.items():
+            lots=" / ".join(dict.fromkeys(filled(item.get("lote")) for item in records))
+            lines.append(f"{sku} — {lots}" if multi_sku else lots)
         return "\n".join(lines)
 
     def sku_descriptions():
@@ -765,7 +773,10 @@ def generate_inspection(template_bytes:bytes,payload:dict)->bytes:
         return "\n".join(f"{sku} — {(records[0].get('produto') or {}).get('nome') or EMPTY}"
                          for sku,records in grouped.items())
     total_boxes=inspection.get("caixas_recebidas")
-    if total_boxes is None: total_boxes=first_item.get("caixas_recebidas")
+    if total_boxes is None or multi_sku:
+        total_boxes=sku_values("caixas_recebidas")
+    else:
+        total_boxes=whole_number(total_boxes)
     identification={
         "produto / descrição": sku_descriptions(),
         # In SGQ the customer's product code is the registered SKU.
@@ -773,18 +784,18 @@ def generate_inspection(template_bytes:bytes,payload:dict)->bytes:
         "cliente": process.get("cliente") or "",
         "processo fst": subprocess_fst_code(process,group),
         "nota fiscal": group.get("nota_fiscal") or process.get("nota_fiscal") or "",
-        "lote": first_item.get("lote") or "",
+        "lote": sku_lots(),
         "material": first_item.get("material") or "",
         "capacidade": first_item.get("capacidade") or "",
         "origem": group.get("origem") or "",
         "transporte": group.get("transporte") or "",
         "quantidade recebida": sku_values("quantidade"),
         "quantidade por caixa": sku_values("quantidade_por_caixa","distinct"),
-        "nº de caixas recebidas": sku_values("caixas_recebidas") if multi_sku else whole_number(total_boxes),
-        "n° de caixas recebidas": sku_values("caixas_recebidas") if multi_sku else whole_number(total_boxes),
-        "caixas recebidas": sku_values("caixas_recebidas") if multi_sku else whole_number(total_boxes),
-        "nº caixas recebidas": sku_values("caixas_recebidas") if multi_sku else whole_number(total_boxes),
-        "total de caixas recebidas": sku_values("caixas_recebidas") if multi_sku else whole_number(total_boxes),
+        "nº de caixas recebidas": total_boxes,
+        "n° de caixas recebidas": total_boxes,
+        "caixas recebidas": total_boxes,
+        "nº caixas recebidas": total_boxes,
+        "total de caixas recebidas": total_boxes,
         "chegada no cd": fmt_date(group.get("chegada_cd")),
         "data da inspeção": fmt_date(inspection.get("data_inspecao")),
     }
