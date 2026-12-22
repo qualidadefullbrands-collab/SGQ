@@ -103,3 +103,67 @@ test('Omie success is shared in flight and served from cache for duplicate calls
  await omie(args[0],args[1],{nome_projeto:'FST26169-B'},args[3],args[4])
  assert.equal(calls,2)
 })
+
+
+function entryRace(){
+ const section=(start,end)=>{
+  const i=app.indexOf(start),j=app.indexOf(end,i)
+  assert.ok(i>=0&&j>i,start)
+  return app.slice(i,j)
+ }
+ const code=section('function invalidateEntryLookups()', 'function resetNewInspection()')+
+   section('async function lookupFstNfe(', 'async function saveProcessEdit(')
+ const js=ts.transpileModule(code,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText
+ const pending=[],noop=()=>{},ref=current=>({current})
+ const state={codigo:'99999',subprocessoCodigo:'A',notaFiscal:''}
+ const deps={
+   inspection:state,processes:[],fstCode:String,omieSkuReview:null,omieOrderPickerOpen:false,
+   fstLookupRequest:ref(0),fstNfeRequest:ref(0),fstLookupInFlight:ref(null),autoNfeRef:ref(null),
+   fstResponseCache:ref(new Map()),fstNfeAttempt:ref(new Map()),
+   authClient:{functions:{invoke:()=>new Promise(resolve=>pending.push(resolve))}},
+   setInspection:fn=>Object.assign(state,fn(state)),setProcessLookupBusy:v=>state.busy=v,
+   setProcessLookupMessage:noop,setOmieSkuImport:noop,setOmieSkuReview:noop,
+   setOmieOrderPickerOpen:noop,setOmieSkuReviewError:noop,setOmieOrders:noop
+ }
+ const api=new Function(...Object.keys(deps),js+'\nreturn {invalidateEntryLookups,lookupFstClient,lookupFstNfe}')(...Object.values(deps))
+ return {api,state,pending}
+}
+
+test('entry change invalidates a pending invoice on the same FST and preserves manual input',async()=>{
+ assert.match(app,/onChange=\{e=>\{invalidateEntryLookups\(\);setInspection\(\{\.\.\.inspection,subprocessoCodigo:e.target.value/)
+ const {state,api,pending}=entryRace()
+ const matched={data:{status:'matched',numeroNota:'111'}}
+ const first=api.lookupFstNfe(state.codigo,0)
+ api.invalidateEntryLookups()
+ state.subprocessoCodigo='B'
+ pending.shift()(matched)
+ await first
+ assert.equal(state.notaFiscal,'')
+ const second=api.lookupFstNfe(state.codigo,1)
+ pending.shift()(matched)
+ await second
+ assert.equal(state.notaFiscal,'111')
+ const third=api.lookupFstNfe(state.codigo,1)
+ state.notaFiscal='222'
+ pending.shift()(matched)
+ await third
+ assert.equal(state.notaFiscal,'222')
+})
+
+test('late project lookup cannot start NF-e search or release a newer request for the same FST',async()=>{
+ const {state,api,pending}=entryRace()
+ const first=api.lookupFstClient(state.codigo)
+ assert.equal(state.busy,true)
+ api.invalidateEntryLookups()
+ assert.equal(state.busy,false)
+ const second=api.lookupFstClient(state.codigo)
+ assert.equal(pending.length,2)
+ pending.shift()({data:{found:true,projectId:123}})
+ await first
+ assert.equal(state.busy,true)
+ await api.lookupFstClient(state.codigo)
+ assert.equal(pending.length,1)
+ pending.shift()({data:{found:false}})
+ await second
+ assert.equal(state.busy,false)
+})
