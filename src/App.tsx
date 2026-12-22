@@ -2002,7 +2002,7 @@ export default function App() {
     setProcessLookupMessage('')
   }
 
-  async function lookupFstNfe(code:string,lookupId:number){
+  async function lookupFstNfe(code:string,lookupId:number,formCode=code){
     // Supplier NF-e lookup is deliberately asynchronous and separate from SKU import.
     try{
       const {data,error}=await authClient.functions.invoke('sgq-omie-fst',
@@ -2012,8 +2012,10 @@ export default function App() {
       if(data?.status!=='matched'||!numero)return
       setInspection(current=>{
         if(lookupId!==fstNfeRequest.current)return current
-        if(fstCode(current.codigo)!==code || current.notaFiscal.trim())return current
-        autoNfeRef.current={fst:code,numero}
+        if(fstCode(current.codigo)!==formCode || current.notaFiscal.trim())return current
+        if(fstCode(data.matchedCode)!==code)return current
+        if((code.match(/-([A-Z])$/)?.[1]??'A')!==current.subprocessoCodigo)return current
+        autoNfeRef.current={fst:formCode,numero}
         return {...current,notaFiscal:numero}
       })
     }catch{
@@ -2080,10 +2082,12 @@ export default function App() {
         return
       }
       if(!codigoPedido && Number.isFinite(Number(data.projectId))&&Number(data.projectId)>0){
-        const lastAttempt=fstNfeAttempt.current.get(code)??0
+        const entry=existing?letter:inspection.subprocessoCodigo
+        const invoiceCode=entry && entry!=='A' && !/-[A-Z]$/.test(code)?code+'-'+entry:code
+        const lastAttempt=fstNfeAttempt.current.get(invoiceCode)??0
         if(Date.now()-lastAttempt>120000){
-          fstNfeAttempt.current.set(code,Date.now())
-          void lookupFstNfe(code,++fstNfeRequest.current)
+          fstNfeAttempt.current.set(invoiceCode,Date.now())
+          void lookupFstNfe(invoiceCode,++fstNfeRequest.current,code)
         }
       }
       if(data.cliente)setInspection(old=>fstCode(old.codigo)===code?{...old,cliente:old.cliente||String(data.cliente)}:old)
