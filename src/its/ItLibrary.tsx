@@ -1,3 +1,5 @@
+import { apiGet } from '../lib/supabase'
+import { montarPrevia, preenchido } from './previa'
 import { useMemo, useState } from 'react'
 import { CheckCircle2, ClipboardList, FileSearch, RefreshCw, Search } from 'lucide-react'
 import './ItLibrary.css'
@@ -92,6 +94,7 @@ export default function ItLibrary({ versions, canManage, busyId, onStructure, on
 
   return (
     <section className="sgq-it-library" aria-label="Biblioteca de instruções técnicas">
+      {canManage && <Simulador key={versions.map(v=>v.id).join(",")} versions={versions} />}
       <header className="sgq-it-library-toolbar">
         <div>
           <h2>Instruções técnicas</h2>
@@ -175,4 +178,59 @@ export default function ItLibrary({ versions, canManage, busyId, onStructure, on
       )}
     </section>
   )
+}
+
+function Simulador({ versions }: Pick<Props, 'versions'>) {
+  const [id, selecionar] = useState('')
+  const [modelo, mostrar] = useState<ReturnType<typeof montarPrevia> | null>(null)
+  const [valores, alterar] = useState<Record<string,string>>({})
+  const [erro, informar] = useState('')
+  const [ocupado, aguardar] = useState(false)
+  async function carregar() {
+    aguardar(true)
+    informar('')
+    try {
+      const res = await apiGet<Record<string,unknown>>('/api/its/' + encodeURIComponent(id) + '/revisao')
+      if (res.error || !res.data) throw Error('Não foi possível consultar a revisão.')
+      mostrar(montarPrevia(id, res.data))
+    } catch (e) {
+      informar(e instanceof Error ? e.message : 'Falha ao montar a prévia.')
+    } finally {
+      aguardar(false)
+    }
+  }
+  return <details className="panel section-card">
+    <summary>Simular caderno de inspeção</summary>
+    <p>Ensaio local de preenchimento. Trocar a versão ou sair da tela descarta as respostas. Não gera laudo nem aprova a IT.</p>
+    <label>Instrução e revisão
+      <select disabled={ocupado} value={id} onChange={e=>{
+        selecionar(e.target.value)
+        mostrar(null)
+        alterar({})
+        informar('')
+      }}>
+        <option value="">Selecione a versão</option>
+        {versions.map(v=><option key={v.id} value={v.id}>{v.instrucoes_trabalho?.codigo} · {v.instrucoes_trabalho?.titulo} · {v.versao} · {v.status}</option>)}
+      </select>
+    </label>
+    {!modelo && <button type="button" className="secondary" disabled={!id || ocupado} onClick={carregar}>{ocupado?'Carregando…':'Abrir prévia'}</button>}
+    {erro && <p role="alert">{erro}</p>}
+    {modelo && <>
+      {modelo.avisos.map((aviso,i)=><p className="alert error" key={i}>Revisar · {aviso}</p>)}
+      <p role="status">{modelo.campos.filter(c=>preenchido(c,valores[c.chave])).length} de {modelo.campos.length} preenchidos em formato válido</p>
+      {modelo.campos.map(c=>{
+        const valor = valores[c.chave] ?? ''
+        const mudar = (v:string)=>alterar(prev=>({...prev,[c.chave]:v}))
+        return <div style={{marginBlock:12}} key={c.chave}><label>
+          <strong>{c.titulo}</strong> <span>{c.detalhe}</span>
+          {c.numero ? <input inputMode="decimal" value={valor} onChange={e=>mudar(e.target.value)} aria-invalid={!!valor && !preenchido(c,valor)}/> :
+            <select value={valor} onChange={e=>mudar(e.target.value)}>
+              <option value="">Sem resposta</option><option value="C">Conforme</option><option value="NC">Não conforme</option>
+            </select>}
+          {c.numero && valor && !preenchido(c,valor) && <span>Informe um número sem a unidade.</span>}
+        </label></div>
+      })}
+      <button type="button" className="secondary" onClick={()=>{mostrar(null); alterar({})}}>Encerrar e descartar</button>
+    </>}
+  </details>
 }
