@@ -94,7 +94,7 @@ export default function ItLibrary({ versions, canManage, busyId, onStructure, on
 
   return (
     <section className="sgq-it-library" aria-label="Biblioteca de instruções técnicas">
-      {canManage && <Simulador key={versions.map(v=>v.id).join(",")} versions={versions} />}
+      {canManage && !busyId && <Simulador key={JSON.stringify(versions.map(v=>[v.id,v.versao,v.status,v.leitura_ia_status]))} versions={versions} />}
       <header className="sgq-it-library-toolbar">
         <div>
           <h2>Instruções técnicas</h2>
@@ -201,7 +201,7 @@ function Simulador({ versions }: Pick<Props, 'versions'>) {
   }
   return <details className="panel section-card">
     <summary>Simular caderno de inspeção</summary>
-    <p>Ensaio local de preenchimento. Trocar a versão ou sair da tela descarta as respostas. Não gera laudo nem aprova a IT.</p>
+    <p>Ensaio local de preenchimento. Trocar a versão, iniciar uma revisão ou reestruturar uma IT na biblioteca ou sair da tela descarta as respostas. Não gera laudo nem aprova a IT.</p>
     <label>Instrução e revisão
       <select disabled={ocupado} value={id} onChange={e=>{
         selecionar(e.target.value)
