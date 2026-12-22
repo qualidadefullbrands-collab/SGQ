@@ -760,12 +760,12 @@ def generate_inspection(template_bytes:bytes,payload:dict)->bytes:
             lines.append(f"{sku} — {result}" if multi_sku else result)
         return "\n".join(lines)
 
-    def sku_lots():
+    def sku_text(field):
         # Lot identifiers are text. Preserve leading zeroes, order and missing values.
         lines=[]
         for sku,records in grouped.items():
-            lots=" / ".join(dict.fromkeys(filled(item.get("lote")) for item in records))
-            lines.append(f"{sku} — {lots}" if multi_sku else lots)
+            values=" / ".join(dict.fromkeys(filled(item.get(field)) for item in records))
+            lines.append(f"{sku} — {values}" if multi_sku else values)
         return "\n".join(lines)
 
     def sku_descriptions():
@@ -777,16 +777,19 @@ def generate_inspection(template_bytes:bytes,payload:dict)->bytes:
         total_boxes=sku_values("caixas_recebidas")
     else:
         total_boxes=whole_number(total_boxes)
+    invoice=group.get("nota_fiscal")
+    if not str(group.get("subprocesso_codigo") or "").strip() and not invoice:
+        invoice=process.get("nota_fiscal")
     identification={
         "produto / descrição": sku_descriptions(),
         # In SGQ the customer's product code is the registered SKU.
         "código do cliente": "\n".join(all_skus),
         "cliente": process.get("cliente") or "",
         "processo fst": subprocess_fst_code(process,group),
-        "nota fiscal": group.get("nota_fiscal") or process.get("nota_fiscal") or "",
-        "lote": sku_lots(),
-        "material": first_item.get("material") or "",
-        "capacidade": first_item.get("capacidade") or "",
+        "nota fiscal": invoice,
+        "lote": sku_text("lote"),
+        "material": sku_text("material"),
+        "capacidade": sku_text("capacidade"),
         "origem": group.get("origem") or "",
         "transporte": group.get("transporte") or "",
         "quantidade recebida": sku_values("quantidade"),
