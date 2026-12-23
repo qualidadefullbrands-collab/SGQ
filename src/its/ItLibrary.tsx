@@ -1,3 +1,4 @@
+import EditorRevisao from './EditorRevisao'
 import { apiGet } from '../lib/supabase'
 import { montarPrevia, preenchido } from './previa'
 import { useMemo, useState } from 'react'
@@ -10,6 +11,8 @@ export type ItLibraryEntry = {
   versao: string
   vigencia: string | null
   leitura_ia_status: string
+  origem_revisao_id?: string | null
+  arquivo_storage_path?: string | null
   arquivo_nome: string | null
   instrucoes_trabalho: { codigo: string; titulo: string } | null
 }
@@ -19,6 +22,7 @@ type Props = {
   versions: ItLibraryEntry[]
   canManage: boolean
   busyId: string | null
+  onSaved: (created:boolean)=>void
   onStructure: (versionId: string) => void
   onReview: (version: ItLibraryEntry) => void
 }
@@ -53,7 +57,9 @@ function dateBR(value: string | null) {
   return m ? m[3] + '/' + m[2] + '/' + m[1] : value
 }
 
-export default function ItLibrary({ versions, canManage, busyId, onStructure, onReview }: Props) {
+export default function ItLibrary({ versions, canManage, busyId, onStructure, onReview, onSaved }: Props) {
+  const [editando,editar]=useState<ItLibraryEntry|null>(null)
+  const [geracao,atualizar]=useState(0)
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<StatusFilter>('todas')
   const counts = useMemo(() => {
@@ -94,7 +100,12 @@ export default function ItLibrary({ versions, canManage, busyId, onStructure, on
 
   return (
     <section className="sgq-it-library" aria-label="Biblioteca de instruções técnicas">
-      {canManage && !busyId && <Simulador key={JSON.stringify(versions.map(v=>[v.id,v.versao,v.status,v.leitura_ia_status]))} versions={versions} />}
+      {canManage && editando && <EditorRevisao it={editando} fechar={()=>editar(null)} atualizar={id=>{
+        atualizar(n=>n+1)
+        editar(null)
+        onSaved(id!==editando.id)
+      }}/>}
+      {canManage && !busyId && <Simulador key={geracao+JSON.stringify(versions.map(v=>[v.id,v.versao,v.status,v.leitura_ia_status]))} versions={versions} />}
       <header className="sgq-it-library-toolbar">
         <div>
           <h2>Instruções técnicas</h2>
@@ -138,8 +149,8 @@ export default function ItLibrary({ versions, canManage, busyId, onStructure, on
           {filtered.map(version => {
             const lifecycle = itLifecycle(version.status)
             const loading = busyId === version.id
-            const canStructure = canManage && ['rascunho','em_revisao'].includes(version.status) && ['nao_iniciada', 'aguardando', 'erro'].includes(version.leitura_ia_status)
-            const canReview = ['revisao', 'publicada'].includes(version.leitura_ia_status)
+            const canStructure = canManage && !!version.arquivo_storage_path && ['rascunho','em_revisao'].includes(version.status) && ['nao_iniciada', 'aguardando', 'erro'].includes(version.leitura_ia_status)
+            const canReview = !!version.origem_revisao_id || ['revisao', 'publicada'].includes(version.leitura_ia_status)
             return (
               <article className="sgq-it-library-card" key={version.id}>
                 <div className="sgq-it-library-main">
@@ -156,9 +167,13 @@ export default function ItLibrary({ versions, canManage, busyId, onStructure, on
                     {version.vigencia && <span>Vigência informada: <strong>{dateBR(version.vigencia)}</strong></span>}
                     {version.arquivo_nome && <span className="sgq-it-library-filename" title={version.arquivo_nome}>{version.arquivo_nome}</span>}
                   </div>
-                  <p className="sgq-it-library-ia"><span aria-hidden="true">●</span> {iaReading(version.leitura_ia_status)}</p>
+                  <p className="sgq-it-library-ia"><span aria-hidden="true">●</span> {version.origem_revisao_id && !version.arquivo_storage_path?'Cópia em rascunho · documento pendente':iaReading(version.leitura_ia_status)}</p>
                 </div>
                 <div className="sgq-it-library-actions">
+                  {canManage && ['publicada','obsoleta'].includes(version.status) &&
+                    <button type="button" className="secondary" disabled={!!busyId} onClick={()=>editar(version)}>Nova revisão</button>}
+                  {canManage && ['rascunho','em_revisao'].includes(version.status) && !['processando','aguardando'].includes(version.leitura_ia_status) &&
+                    <button type="button" className="secondary" disabled={!!busyId} onClick={()=>editar(version)}>Editar critérios</button>}
                   {canStructure && (
                     <button type="button" className="secondary" disabled={loading} onClick={() => onStructure(version.id)}>
                       <RefreshCw size={16} aria-hidden="true" />{loading ? 'Lendo documento…' : 'Estruturar com IA'}
@@ -169,7 +184,7 @@ export default function ItLibrary({ versions, canManage, busyId, onStructure, on
                       <FileSearch size={16} aria-hidden="true" /> Revisar estrutura
                     </button>
                   )}
-                  {!canStructure && !canReview && <small>Sem ações disponíveis</small>}
+                  {!canManage && !canStructure && !canReview && <small>Sem ações disponíveis</small>}
                 </div>
               </article>
             )
