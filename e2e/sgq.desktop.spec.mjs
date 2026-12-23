@@ -166,6 +166,7 @@ test('gestor cria revisão e envia somente critérios modificados',async ({ isol
   const item='44444444-4444-4444-8444-444444444444'
   const headers={'access-control-allow-origin':'*','access-control-allow-methods':'GET, POST, OPTIONS','access-control-allow-headers':'*'}
   const postagens=[]
+  let documento=false
   const responder=(route,data)=>route.fulfill({headers,json:{data,error:null}})
   await signIn(isolated)
   await page.route('**/api/app/catalogos',route=>{
@@ -178,6 +179,11 @@ test('gestor cria revisão e envia somente critérios modificados',async ({ isol
     if(req.method()==='OPTIONS')return route.fulfill({status:204,headers})
     if(req.method()==='GET' && path==='/api/its/'+destino+'/revisao')
       return responder(route,{controle_revisao:'controle-1',checklist:[{id:item,requisito:'Base'}],dimensionais:[],testes:[]})
+    if(req.method()==='POST' && path==='/api/its/'+destino+'/documento-revisao'){
+      const body=req.postDataBuffer().toString('utf8')
+      documento=['modelo.pdf','controle-1','2027-01-02'].every(v=>body.includes(v))
+      return responder(route,{id:destino})
+    }
     if(req.method()==='POST' && [('/api/its/'+origem+'/rascunho'),('/api/its/'+destino+'/criterios')].includes(path)){
       postagens.push(req.postDataJSON())
       return responder(route,path.endsWith('rascunho')?{id:destino}:{controle_revisao:'controle-2'})
@@ -195,4 +201,11 @@ test('gestor cria revisão e envia somente critérios modificados',async ({ isol
   await modal.getByRole('button',{name:'Salvar critérios'}).click()
   await expect(modal).toHaveCount(0)
   expect(postagens).toEqual([{versao:'2'},{controle:'controle-1',itens:[{grupo:'checklist',id:item,campos:{requisito:'Conferir acabamento'}}]}])
+  await page.getByRole('button',{name:'Editar critérios'}).click()
+  await modal.getByLabel('Arquivo Word ou PDF').setInputFiles({name:'modelo.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7')})
+  await modal.getByLabel('Início da vigência').fill('2027-01-02')
+  page.once('dialog',d=>d.accept())
+  await modal.getByRole('button',{name:'Encaminhar para revisão'}).click()
+  await expect(modal).toHaveCount(0)
+  expect(documento).toBe(true)
 })
