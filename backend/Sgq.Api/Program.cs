@@ -2880,6 +2880,16 @@ app.MapPost("/api/its/{id}/estruturar", async (string id,HttpRequest request,IHt
     {
         var token=Token(request);
         var client=factory.CreateClient("supabase");
+        if(!Guid.TryParse(id,out var versionId))
+            return Results.Json(Error("Versão inválida."),statusCode:400);
+        var userId=await CurrentUserId(client,token);
+        var profiles=await RestAsync(client,token,HttpMethod.Get,"profiles",$"select=perfil&id=eq.{Uri.EscapeDataString(userId)}&ativo=is.true&limit=1");
+        var (profile,authorized)=FirstRow(profiles);
+        if(!authorized||profile!.Value.GetProperty("perfil").GetString() is not ("administrador" or "gestor"))
+            return Results.Json(Error("A gestão de versões exige gestor ou administrador."),statusCode:403);
+        var editable=await RestAsync(client,token,HttpMethod.Get,"it_versoes",$"select=id&id=eq.{versionId}&status=in.(rascunho,em_revisao)&limit=1");
+        if(!FirstRow(editable).found)
+            return Results.Json(Error("Versão indisponível para edição. Cadastre uma nova revisão."),statusCode:409);
         var fn=new HttpRequestMessage(HttpMethod.Post,$"{supabaseUrl}/functions/v1/estruturar-it");
         ApplyAuth(fn,token);
         fn.Content=JsonContent.Create(new {it_versao_id=id});
@@ -4456,9 +4466,17 @@ app.MapPost("/api/its/{id}/publicar", async (string id,HttpRequest request,IHttp
     {
         var token=Token(request);
         var client=factory.CreateClient("supabase");
+        if(!Guid.TryParse(id,out var versionId))
+            return Results.Json(Error("Versão inválida."),statusCode:400);
         var userId=await CurrentUserId(client,token);
-        await RestAsync(client,token,HttpMethod.Patch,"it_versoes",$"id=eq.{Uri.EscapeDataString(id)}",
-            new {status="publicada",leitura_ia_status="publicada",revisado_por=userId,revisado_em=DateTimeOffset.UtcNow},"return=minimal");
+        var profiles=await RestAsync(client,token,HttpMethod.Get,"profiles",$"select=perfil&id=eq.{Uri.EscapeDataString(userId)}&ativo=is.true&limit=1");
+        var (profile,authorized)=FirstRow(profiles);
+        if(!authorized||profile!.Value.GetProperty("perfil").GetString() is not ("administrador" or "gestor"))
+            return Results.Json(Error("A gestão de versões exige gestor ou administrador."),statusCode:403);
+        var published=await RestAsync(client,token,HttpMethod.Patch,"it_versoes",$"select=id&id=eq.{versionId}&status=eq.em_revisao",
+            new {status="publicada",leitura_ia_status="publicada",revisado_por=userId,revisado_em=DateTimeOffset.UtcNow},"return=representation");
+        if(!FirstRow(published).found)
+            return Results.Json(Error("Somente uma versão em revisão pode ser publicada. Atualize a biblioteca."),statusCode:409);
         return Results.Ok(new {data=new {ok=true},error=(object?)null});
     }
     catch(UnauthorizedAccessException e){return Results.Json(Error(e.Message),statusCode:401);}
