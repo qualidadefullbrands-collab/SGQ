@@ -63,8 +63,16 @@ begin
  select id into strict teste from public.it_testes_especiais where it_versao_id=destino and not destrutivo;
  lote:=jsonb_build_array(
   jsonb_build_object('grupo','checklist','id',checklist,'campos','{"requisito":" Novo "}'::jsonb),
-  jsonb_build_object('grupo','dimensionais','id',medida,'campos','{"maximo":3}'::jsonb),
+  jsonb_build_object('grupo','dimensionais','id',medida,'campos','{"maximo":"3,00"}'::jsonb),
   jsonb_build_object('grupo','testes','id',teste,'campos','{"procedimento":"Ensaio"}'::jsonb));
+ begin
+  perform public.sgq_editar_it(destino,anterior,lote||lote);
+  raise exception 'QC_FAIL: duplicado';
+ exception when invalid_parameter_value then null; end;
+ begin
+  perform public.sgq_editar_it(destino,anterior,jsonb_set(lote,'{0,campos,requisito}','{}'));
+  raise exception 'QC_FAIL: tipo';
+ exception when invalid_parameter_value then null; end;
  begin
   perform public.sgq_editar_it(destino,anterior,jsonb_set(lote,'{1,campos,maximo}','-1'));
   raise exception 'QC_FAIL: intervalo';
