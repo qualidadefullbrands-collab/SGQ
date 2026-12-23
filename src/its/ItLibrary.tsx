@@ -138,7 +138,7 @@ export default function ItLibrary({ versions, canManage, busyId, onStructure, on
           {filtered.map(version => {
             const lifecycle = itLifecycle(version.status)
             const loading = busyId === version.id
-            const canStructure = canManage && ['nao_iniciada', 'aguardando', 'erro'].includes(version.leitura_ia_status)
+            const canStructure = canManage && ['rascunho','em_revisao'].includes(version.status) && ['nao_iniciada', 'aguardando', 'erro'].includes(version.leitura_ia_status)
             const canReview = ['revisao', 'publicada'].includes(version.leitura_ia_status)
             return (
               <article className="sgq-it-library-card" key={version.id}>
