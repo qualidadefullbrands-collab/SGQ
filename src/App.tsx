@@ -3418,7 +3418,7 @@ export default function App() {
 
   function podeEstruturarIt(id:string) {
     const versao=itVersions.find(v=>v.id===id)
-    return !!canManageIts && !!versao?.arquivo_storage_path && ['rascunho','em_revisao'].includes(versao.status)
+    return !!canManageIts && !!versao?.arquivo_storage_path && !versao.origem_revisao_id && ['rascunho','em_revisao'].includes(versao.status)
   }
 
   async function structureItVersion(itVersionId:string, openReview=true) {
@@ -4854,9 +4854,9 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
               versions={itVersions.filter(v=>showOldIts?!v.origem_revisao_id && !v.arquivo_storage_path?.startsWith('modelos-v2/'):!!v.origem_revisao_id || v.arquivo_storage_path?.startsWith('modelos-v2/'))}
               canManage={!!canManageIts}
               busyId={itBusyId}
-              onSaved={created=>{
+              onSaved={(created,enviado)=>{
                 if(created)setShowOldIts(false)
-                setMessage(created?'Rascunho criado em Novos modelos. Confira os critérios e o documento antes de aprovar.':'Critérios salvos. Confira a revisão novamente.')
+                setMessage(enviado?'Documento vinculado. Confira a estrutura antes de publicar.':created?'Rascunho criado em Novos modelos. Confira os critérios e o documento antes de aprovar.':'Critérios salvos. Confira a revisão novamente.')
                 void loadCatalogs(true)
               }}
               onStructure={id=>void structureItVersion(id)}
