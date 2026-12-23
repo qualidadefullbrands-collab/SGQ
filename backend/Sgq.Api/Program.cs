@@ -2994,7 +2994,7 @@ app.MapPost("/api/its/{id}/estruturar", async (string id,HttpRequest request,IHt
         var (profile,authorized)=FirstRow(profiles);
         if(!authorized||profile!.Value.GetProperty("perfil").GetString() is not ("administrador" or "gestor"))
             return Results.Json(Error("A gestão de versões exige gestor ou administrador."),statusCode:403);
-        var editable=await RestAsync(client,token,HttpMethod.Get,"it_versoes",$"select=id&id=eq.{versionId}&status=in.(rascunho,em_revisao)&arquivo_storage_path=not.is.null&limit=1");
+        var editable=await RestAsync(client,token,HttpMethod.Get,"it_versoes",$"select=id&id=eq.{versionId}&status=in.(rascunho,em_revisao)&origem_revisao_id=is.null&arquivo_storage_path=not.is.null&limit=1");
         if(!FirstRow(editable).found)
             return Results.Json(Error("Versão indisponível para edição. Cadastre uma nova revisão."),statusCode:409);
         var fn=new HttpRequestMessage(HttpMethod.Post,$"{supabaseUrl}/functions/v1/estruturar-it");
