@@ -74,3 +74,5 @@ set role authenticated;
 select public.qa_bloqueio('update public.it_checklist set ativo=true where id=1');
 reset role;
 select 'SGQ_IT_REAPPLY_PASS' as result;
+
+\ir revisions_it.sql
