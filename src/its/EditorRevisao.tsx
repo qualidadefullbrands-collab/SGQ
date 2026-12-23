@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { apiGet, apiPost } from '../lib/supabase'
+import { apiGet, apiPost, encaminharRevisao } from '../lib/supabase'
 import type { ItLibraryEntry } from './ItLibrary'
 
 const secoes = [
@@ -10,7 +10,7 @@ const secoes = [
 type Item = {id:string} & Record<string,string|number|null>
 type Revisao = Record<typeof secoes[number]['grupo'], Item[]> & {controle_revisao:string; extracao_ia?:{avisos_revisao?:unknown[]}}
 type Alteracao = {grupo:string; id:string; campos:Record<string,string>}
-type Props = {it:ItLibraryEntry; fechar:()=>void; atualizar:(id:string)=>void}
+type Props = {it:ItLibraryEntry; fechar:()=>void; atualizar:(id:string, enviado?:boolean)=>void}
 
 export default function EditorRevisao({it,fechar,atualizar}: Props) {
   const dialog=useRef<HTMLDialogElement>(null)
@@ -21,6 +21,9 @@ export default function EditorRevisao({it,fechar,atualizar}: Props) {
   const [erro,setErro]=useState('')
   const [ocupado,setOcupado]=useState(false)
   const enviando=useRef(false)
+  const [arquivo,anexar]=useState<File|null>(null)
+  const [vigencia,definirVigencia]=useState('')
+  const podeEnviar=it.origem_revisao_id && it.status==='rascunho' && !it.arquivo_storage_path
   const pendentes=Object.values(edicoes)
   useEffect(()=>{
     const el=dialog.current!
@@ -36,10 +39,22 @@ export default function EditorRevisao({it,fechar,atualizar}: Props) {
   },[it.id,copiar])
 
   function cancelar(){
-    if(!enviando.current && (!pendentes.length || window.confirm('Descartar as alterações não salvas?'))) fechar()
+    if(!enviando.current && ((!pendentes.length && !arquivo) || window.confirm('Descartar as alterações não salvas?'))) fechar()
+  }
+  async function encaminhar(){
+    if(enviando.current || !arquivo || !vigencia || !modelo || pendentes.length)return
+    if(!window.confirm('Vincular este documento à revisão e encaminhar para conferência da Qualidade?'))return
+    enviando.current=true
+    setOcupado(true)
+    setErro('')
+    const {data,error}=await encaminharRevisao(it.id,modelo.controle_revisao,vigencia,arquivo)
+    enviando.current=false
+    setOcupado(false)
+    if(error || !data?.id) setErro(error?.message || 'Verifique o vínculo antes de tentar novamente.')
+    else atualizar(it.id,true)
   }
   async function salvar(){
-    if(enviando.current)return
+    if(enviando.current || arquivo)return
     enviando.current=true
     setOcupado(true)
     setErro('')
@@ -64,6 +79,14 @@ export default function EditorRevisao({it,fechar,atualizar}: Props) {
         !modelo?(!erro && <p role="status">Carregando critérios…</p>):<>
           <p>Salve apenas após conferir os valores com a instrução de trabalho. A edição exige nova conferência antes da publicação.</p>
           {Array.isArray(modelo.extracao_ia?.avisos_revisao) && modelo.extracao_ia.avisos_revisao.map((a,i)=><p key={i} className="alert error">Conferir · {String(a)}</p>)}
+          {podeEnviar && <fieldset disabled={!!pendentes.length} style={{marginBlock:12}}>
+            <legend>Documento da nova revisão</legend>
+            <p>Salve as alterações antes de anexar. Encaminhar mantém os critérios conferidos e não publica a revisão.</p>
+            <label>Arquivo Word ou PDF<input type="file" accept=".docx,.pdf" onChange={e=>anexar(e.target.files?.[0]??null)}/></label>
+            <label>Início da vigência<input type="date" value={vigencia} onChange={e=>definirVigencia(e.target.value)}/></label>
+            <button type="button" className="secondary" disabled={!arquivo || !vigencia || ocupado} onClick={encaminhar}>Encaminhar para revisão</button>
+          </fieldset>}
+          <fieldset disabled={!!arquivo} style={{border:0,padding:0,minWidth:0}}>
           {secoes.map(({grupo,titulo,campos})=><section key={grupo}>
             <h3>{titulo} ({modelo[grupo].length})</h3>
             {modelo[grupo].map((item,i)=>{
@@ -95,6 +118,7 @@ export default function EditorRevisao({it,fechar,atualizar}: Props) {
               </fieldset>
             })}
           </section>)}
+          </fieldset>
         </>}
       </fieldset>
       <div style={{position:'sticky',bottom:0,background:'white',paddingBlock:10}}>
