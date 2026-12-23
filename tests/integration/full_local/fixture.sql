@@ -25,6 +25,7 @@ create table public.processos (
   excluido_em timestamptz
 );
 create table public.grupos_inspecao (
+  reclassificado_em timestamptz,
   id uuid primary key, owner_id uuid not null references auth.users(id),
   processo_id uuid not null references public.processos(id),
   codigo text not null, subprocesso_codigo text,

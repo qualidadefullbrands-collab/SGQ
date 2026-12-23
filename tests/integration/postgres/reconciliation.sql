@@ -309,4 +309,6 @@ select public.qa_assert(
    where referencia_fonte='omie_saldo'),
   'no Omie quantity persisted in physical reconciliation');
 
+\ir protection_it.sql
+
 select 'SGQ_DB_INTEGRITY_PASS: physical-only reference, RPC, transaction, trigger, audit and role checks' as result;

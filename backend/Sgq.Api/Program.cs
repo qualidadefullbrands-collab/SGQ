@@ -694,7 +694,7 @@ app.MapGet("/api/app/catalogos", async (HttpRequest request,IHttpClientFactory f
         var client=factory.CreateClient("supabase");
         await CurrentUserId(client,token);
         var its=RestAsync(client,token,HttpMethod.Get,"it_versoes",
-            "select=id,versao,status,vigencia,nivel_inspecao_padrao,leitura_ia_status,arquivo_nome,arquivo_storage_path,instrucoes_trabalho(codigo,titulo)&order=criado_em.desc");
+            "select=id,versao,status,vigencia,nivel_inspecao_padrao,leitura_ia_status,arquivo_nome,arquivo_storage_path,origem_revisao_id,instrucoes_trabalho(codigo,titulo)&order=criado_em.desc");
         var groups=RestAsync(client,token,HttpMethod.Get,"grupos_inspecao",
             "select=id,nome,codigo,tipo,status,tamanho_lote_estatistico,processo_id,subprocesso_codigo,nota_fiscal,origem,transporte,chegada_cd,processos(codigo,cliente,excluido_em)&reclassificado_em=is.null&order=criado_em.desc");
         await Task.WhenAll(its,groups);
@@ -2874,12 +2874,129 @@ app.MapPost("/api/inspecoes/{id}/concluir", async (string id,FinishInspectionReq
     catch(Exception e){return Results.Json(Error("Falha ao concluir inspeção.",e.Message),statusCode:500);}
 });
 
+app.MapPost("/api/its/{id}/documento-revisao", async (Guid id,HttpRequest request,IHttpClientFactory factory)=>
+{
+    try
+    {
+        var token=Token(request);
+        var client=factory.CreateClient("supabase");
+        var user=await CurrentUserId(client,token);
+        var (profile,ok)=FirstRow(await RestAsync(client,token,HttpMethod.Get,"profiles",$"select=perfil&id=eq.{Uri.EscapeDataString(user)}&ativo=is.true&limit=1"));
+        if(!ok || profile!.Value.GetProperty("perfil").GetString() is not ("gestor" or "administrador"))
+            return Results.Json(Error("Perfil sem autorização."),statusCode:403);
+        var form=await request.ReadFormAsync();
+        var file=form.Files.GetFile("file");
+        if(file==null || file.Length==0 || !Guid.TryParse(form["controle"].ToString(),out var controle)
+            || !DateOnly.TryParseExact(form["vigencia"].ToString(),"yyyy-MM-dd",out var inicio))
+            return Results.Json(Error("Informe documento, vigência e revisão."),statusCode:400);
+        var filter=$"select=id&id=eq.{id}&status=eq.rascunho&origem_revisao_id=not.is.null&arquivo_storage_path=is.null&controle_revisao=eq.{controle}";
+        if(!FirstRow(await RestAsync(client,token,HttpMethod.Get,"it_versoes",filter)).found)
+            return Results.Json(Error("Rascunho desatualizado. Reabra a revisão."),statusCode:409);
+        var ext=Path.GetExtension(file.FileName).ToLowerInvariant();
+        await using var stream=file.OpenReadStream();
+        if(ext==".docx")
+        {
+            using var zip=new ZipArchive(stream,ZipArchiveMode.Read,true);
+            if(zip.GetEntry("word/document.xml")==null || zip.GetEntry("[Content_Types].xml")==null)
+                return Results.Json(Error("Documento Word inválido."),statusCode:400);
+        }
+        else if(ext==".pdf")
+        {
+            var signature=new byte[5];
+            if(file.Length<5) return Results.Json(Error("PDF incompleto."),statusCode:400);
+            await stream.ReadExactlyAsync(signature);
+            if(System.Text.Encoding.ASCII.GetString(signature)!="%PDF-")
+                return Results.Json(Error("Arquivo PDF inválido."),statusCode:400);
+        }
+        else return Results.Json(Error("Envie um DOCX ou PDF."),statusCode:400);
+        stream.Position=0;
+        var mime=ext==".pdf"?"application/pdf":"application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        var path=$"modelos-v2/{user}/{Guid.NewGuid()}{ext}";
+        var url=$"{supabaseUrl}/storage/v1/object";
+        using var upload=new HttpRequestMessage(HttpMethod.Post,$"{url}/it-documentos/{EncodedPath(path)}");
+        ApplyAuth(upload,token);
+        upload.Headers.TryAddWithoutValidation("x-upsert","false");
+        upload.Content=new StreamContent(stream);
+        upload.Content.Headers.ContentType=new MediaTypeHeaderValue(mime);
+        using var written=await client.SendAsync(upload);
+        if(!written.IsSuccessStatusCode)
+            return Results.Json(Error("Falha ao armazenar o documento privado."),statusCode:502);
+        using var check=new HttpRequestMessage(HttpMethod.Get,$"{url}/authenticated/it-documentos/{EncodedPath(path)}");
+        ApplyAuth(check,token);
+        using var stored=await client.SendAsync(check,HttpCompletionOption.ResponseHeadersRead);
+        if(!stored.IsSuccessStatusCode)
+            return Results.Json(Error("Arquivo enviado, mas a leitura não foi confirmada. Rascunho preservado."),statusCode:502);
+        var changed=await RestAsync(client,token,HttpMethod.Patch,"it_versoes",filter,
+            new {arquivo_storage_path=path,arquivo_nome=Path.GetFileName(file.FileName),arquivo_mime=mime,vigencia=inicio,status="em_revisao"},"return=representation");
+        if(!FirstRow(changed).found)
+            return Results.Json(Error("O arquivo foi enviado, mas o rascunho mudou. Confira a biblioteca."),statusCode:409);
+        return Results.Ok(new {data=new {id},error=(object?)null});
+    }
+    catch(InvalidDataException){return Results.Json(Error("Documento inválido ou incompleto."),statusCode:400);}
+    catch(UnauthorizedAccessException e){return Results.Json(Error(e.Message),statusCode:401);}
+    catch(Exception){return Results.Json(Error("Não foi possível confirmar o vínculo. Consulte a revisão antes de reenviar."),statusCode:500);}
+});
+
+app.MapPost("/api/its/{id}/rascunho", async (Guid id, ItDraftInput input,HttpRequest request,IHttpClientFactory factory)=>
+{
+    try
+    {
+        var token=Token(request);
+        var client=factory.CreateClient("supabase");
+        if(string.IsNullOrWhiteSpace(input.Versao))
+            return Results.Json(Error("Informe a nova revisão."),statusCode:400);
+        var result=await RestAsync(client,token,HttpMethod.Post,"rpc/sgq_clonar_it","",
+            new {p_id=id,p_versao=input.Versao.Trim()});
+        if(!Guid.TryParse(result?.ToString(),out var draftId)) throw new InvalidOperationException();
+        return Results.Ok(new {data=new {id=draftId},error=(object?)null});
+    }
+    catch(UnauthorizedAccessException e){return Results.Json(Error(e.Message),statusCode:401);}
+    catch(InvalidOperationException e) when(e.Message.Contains("23505"))
+    {return Results.Json(Error("Essa revisão já existe. Confira a biblioteca."),statusCode:409);}
+    catch(InvalidOperationException e) when(e.Message.Contains("42501"))
+    {return Results.Json(Error("Perfil sem permissão para criar revisão."),statusCode:403);}
+    catch(Exception){return Results.Json(Error("Não foi possível confirmar a criação. Consulte a biblioteca."),statusCode:500);}
+});
+
+app.MapPost("/api/its/{id}/criterios", async (Guid id, ItCriteriaInput input,HttpRequest request,IHttpClientFactory factory)=>
+{
+    try
+    {
+        var token=Token(request);
+        var client=factory.CreateClient("supabase");
+        if(input.Controle==Guid.Empty || input.Itens.ValueKind!=JsonValueKind.Array || input.Itens.GetArrayLength()==0)
+            return Results.Json(Error("Informe a revisão e os critérios alterados."),statusCode:400);
+        var result=await RestAsync(client,token,HttpMethod.Post,"rpc/sgq_editar_it","",
+            new {p_id=id,p_controle=input.Controle,p_itens=input.Itens});
+        if(!Guid.TryParse(result?.ToString(),out var marker)) throw new InvalidOperationException();
+        return Results.Ok(new {data=new {controle_revisao=marker},error=(object?)null});
+    }
+    catch(UnauthorizedAccessException e){return Results.Json(Error(e.Message),statusCode:401);}
+    catch(InvalidOperationException e) when(e.Message.Contains("40001"))
+    {return Results.Json(Error("Revisão alterada ou bloqueada. Confira suas anotações e reabra o editor."),statusCode:409);}
+    catch(InvalidOperationException e) when(e.Message.Contains("42501"))
+    {return Results.Json(Error("Perfil sem permissão para editar a revisão."),statusCode:403);}
+    catch(InvalidOperationException e) when(e.Message.Contains("HTTP 400"))
+    {return Results.Json(Error("Confira campos obrigatórios, classificação e limites dimensionais."),statusCode:422);}
+    catch(Exception){return Results.Json(Error("Não foi possível confirmar a edição. Consulte a revisão."),statusCode:500);}
+});
+
 app.MapPost("/api/its/{id}/estruturar", async (string id,HttpRequest request,IHttpClientFactory factory)=>
 {
     try
     {
         var token=Token(request);
         var client=factory.CreateClient("supabase");
+        if(!Guid.TryParse(id,out var versionId))
+            return Results.Json(Error("Versão inválida."),statusCode:400);
+        var userId=await CurrentUserId(client,token);
+        var profiles=await RestAsync(client,token,HttpMethod.Get,"profiles",$"select=perfil&id=eq.{Uri.EscapeDataString(userId)}&ativo=is.true&limit=1");
+        var (profile,authorized)=FirstRow(profiles);
+        if(!authorized||profile!.Value.GetProperty("perfil").GetString() is not ("administrador" or "gestor"))
+            return Results.Json(Error("A gestão de versões exige gestor ou administrador."),statusCode:403);
+        var editable=await RestAsync(client,token,HttpMethod.Get,"it_versoes",$"select=id&id=eq.{versionId}&status=in.(rascunho,em_revisao)&origem_revisao_id=is.null&arquivo_storage_path=not.is.null&limit=1");
+        if(!FirstRow(editable).found)
+            return Results.Json(Error("Versão indisponível para edição. Cadastre uma nova revisão."),statusCode:409);
         var fn=new HttpRequestMessage(HttpMethod.Post,$"{supabaseUrl}/functions/v1/estruturar-it");
         ApplyAuth(fn,token);
         fn.Content=JsonContent.Create(new {it_versao_id=id});
@@ -2901,15 +3018,18 @@ app.MapGet("/api/its/{id}/revisao", async (string id,HttpRequest request,IHttpCl
     {
         var token=Token(request);
         var client=factory.CreateClient("supabase");
+        // Ler o marcador antes dos itens. Qualquer edição posterior invalida o PATCH.
+        var version=await RestAsync(client,token,HttpMethod.Get,"it_versoes",$"select=extracao_ia,controle_revisao&id=eq.{Uri.EscapeDataString(id)}&limit=1");
+        var (versionRow,found)=FirstRow(version);
+        if(!found) return Results.Json(Error("Versão indisponível."),statusCode:404);
+        var marker=versionRow!.Value.GetProperty("controle_revisao").GetString();
         var checks=RestAsync(client,token,HttpMethod.Get,"it_checklist",$"select=*&it_versao_id=eq.{Uri.EscapeDataString(id)}&ativo=eq.true&order=ordem.asc");
         var dims=RestAsync(client,token,HttpMethod.Get,"it_parametros_dimensionais",$"select=*&it_versao_id=eq.{Uri.EscapeDataString(id)}&ativo=eq.true&order=ordem.asc");
         var tests=RestAsync(client,token,HttpMethod.Get,"it_testes_especiais",$"select=*&it_versao_id=eq.{Uri.EscapeDataString(id)}&ativo=eq.true&order=ordem.asc");
-        var version=RestAsync(client,token,HttpMethod.Get,"it_versoes",$"select=extracao_ia&id=eq.{Uri.EscapeDataString(id)}&limit=1");
-        await Task.WhenAll(checks,dims,tests,version);
-        var (versionRow,_)=FirstRow(version.Result);
+        await Task.WhenAll(checks,dims,tests);
         JsonElement? extraction=versionRow.HasValue&&versionRow.Value.TryGetProperty("extracao_ia",out var ex)?ex.Clone():null;
         return Results.Ok(new {data=new {
-            checklist=checks.Result,dimensionais=dims.Result,testes=tests.Result,extracao_ia=extraction
+            checklist=checks.Result,dimensionais=dims.Result,testes=tests.Result,extracao_ia=extraction,controle_revisao=marker
         },error=(object?)null});
     }
     catch(UnauthorizedAccessException e){return Results.Json(Error(e.Message),statusCode:401);}
@@ -4456,9 +4576,19 @@ app.MapPost("/api/its/{id}/publicar", async (string id,HttpRequest request,IHttp
     {
         var token=Token(request);
         var client=factory.CreateClient("supabase");
+        if(!Guid.TryParse(id,out var versionId))
+            return Results.Json(Error("Versão inválida."),statusCode:400);
         var userId=await CurrentUserId(client,token);
-        await RestAsync(client,token,HttpMethod.Patch,"it_versoes",$"id=eq.{Uri.EscapeDataString(id)}",
-            new {status="publicada",leitura_ia_status="publicada",revisado_por=userId,revisado_em=DateTimeOffset.UtcNow},"return=minimal");
+        var profiles=await RestAsync(client,token,HttpMethod.Get,"profiles",$"select=perfil&id=eq.{Uri.EscapeDataString(userId)}&ativo=is.true&limit=1");
+        var (profile,authorized)=FirstRow(profiles);
+        if(!authorized||profile!.Value.GetProperty("perfil").GetString() is not ("administrador" or "gestor"))
+            return Results.Json(Error("A gestão de versões exige gestor ou administrador."),statusCode:403);
+        if(!Guid.TryParse(request.Query["revisao"].ToString(),out var marker))
+            return Results.Json(Error("Reabra a revisão antes de publicar."),statusCode:409);
+        var published=await RestAsync(client,token,HttpMethod.Patch,"it_versoes",$"select=id&id=eq.{versionId}&status=eq.em_revisao&controle_revisao=eq.{marker}",
+            new {status="publicada",confirmacao_revisao=marker,leitura_ia_status="publicada",revisado_por=userId,revisado_em=DateTimeOffset.UtcNow},"return=representation");
+        if(!FirstRow(published).found)
+            return Results.Json(Error("Versão alterada ou fora de revisão. Confira os critérios novamente."),statusCode:409);
         return Results.Ok(new {data=new {ok=true},error=(object?)null});
     }
     catch(UnauthorizedAccessException e){return Results.Json(Error(e.Message),statusCode:401);}
@@ -4998,3 +5128,6 @@ public sealed class CountInventoryRequest {
     public string AmostraId { get; set; } = "";
     public decimal? Quantidade { get; set; }
 }
+
+public sealed record ItDraftInput(string? Versao);
+public sealed record ItCriteriaInput(Guid Controle, JsonElement Itens);

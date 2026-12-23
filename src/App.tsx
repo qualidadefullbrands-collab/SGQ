@@ -32,6 +32,7 @@ const SettingsPage=lazy(()=>import('./config/SettingsPage'))
 
 type Profile = { nome: string | null; perfil: 'administrador' | 'inspetor' | 'gestor' | 'consulta' }
 type ItVersion = {
+  origem_revisao_id?: string | null
   id: string
   versao: string
   status: string
@@ -934,6 +935,7 @@ export default function App() {
   const [itFile, setItFile] = useState<File | null>(null)
   const [itBusyId, setItBusyId] = useState<string | null>(null)
   const [itReview, setItReview] = useState<{
+    marcador: string | null
     it: ItVersion
     checklist: any[]
     dimensionais: any[]
@@ -3414,7 +3416,16 @@ export default function App() {
     await Promise.all([loadStock(),openInspection(selectedInspectionId)])
   }
 
+  function podeEstruturarIt(id:string) {
+    const versao=itVersions.find(v=>v.id===id)
+    return !!canManageIts && !!versao?.arquivo_storage_path && !versao.origem_revisao_id && ['rascunho','em_revisao'].includes(versao.status)
+  }
+
   async function structureItVersion(itVersionId:string, openReview=true) {
+    if (!podeEstruturarIt(itVersionId)) {
+      setError('Consulte a Qualidade para cadastrar uma nova revisão da IT.')
+      return false
+    }
     setItBusyId(itVersionId)
     setError('')
     const result=await apiPost<any>(`/api/its/${itVersionId}/estruturar`,{})
@@ -3455,6 +3466,7 @@ export default function App() {
     }
     const extraction=loaded.data.extracao_ia
     setItReview({
+      marcador:loaded.data.controle_revisao ?? null,
       it,
       checklist:loaded.data.checklist ?? [],
       dimensionais:loaded.data.dimensionais ?? [],
@@ -3465,9 +3477,10 @@ export default function App() {
 
 
   async function publishItVersion(it:ItVersion) {
+    if (!itReview?.marcador || itReview.it.id!==it.id) return setError("Atualize a revisão antes de publicar.")
     if (!window.confirm(`Publicar ${it.instrucoes_trabalho?.codigo ?? 'IT'} versão ${it.versao}? Esta estrutura passará a ser usada nas novas inspeções.`)) return
     setItBusyId(it.id)
-    const saved=await apiPost<any>(`/api/its/${it.id}/publicar`,{})
+    const saved=await apiPost<any>(`/api/its/${it.id}/publicar?revisao=${encodeURIComponent(itReview.marcador)}`,{})
     setItBusyId(null)
     if (saved.error) return setError(saved.error.message)
     setItReview(null)
@@ -4453,8 +4466,7 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
               {!detail.checklist?.length && (
                 <div className="empty">
                   <strong>Checklist ainda não carregado para esta inspeção.</strong>
-                  <span>A IT pode ser estruturada agora sem recriar a inspeção nem perder os dados já registrados.</span>
-                  {detail.it_versao_id && detail.status!=='concluida' && (
+                  {detail.it_versao_id && detail.status!=='concluida' && podeEstruturarIt(detail.it_versao_id) ? (
                     <button
                       type="button"
                       className="secondary small"
@@ -4463,7 +4475,7 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
                     >
                       {itBusyId===detail.it_versao_id?'Estruturando IT…':'Estruturar IT agora'}
                     </button>
-                  )}
+                  ) : <span>Solicite à Qualidade a conferência da versão vinculada. Os dados desta inspeção serão preservados.</span>}
                 </div>
               )}
             </div>
@@ -4835,13 +4847,18 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
               </div>
             </details>
           )}
-          <div className="row-actions" style={{margin:'12px 0'}}><button type="button" className={!showOldIts?'primary':'secondary'} onClick={()=>setShowOldIts(false)}>Novos modelos</button><button type="button" className={showOldIts?'primary':'secondary'} onClick={()=>setShowOldIts(true)}>Acervo anterior ({itVersions.filter(v=>!v.arquivo_storage_path?.startsWith('modelos-v2/')).length})</button></div>
+          <div className="row-actions" style={{margin:'12px 0'}}><button type="button" className={!showOldIts?'primary':'secondary'} onClick={()=>setShowOldIts(false)}>Novos modelos</button><button type="button" className={showOldIts?'primary':'secondary'} onClick={()=>setShowOldIts(true)}>Acervo anterior ({itVersions.filter(v=>!v.origem_revisao_id && !v.arquivo_storage_path?.startsWith('modelos-v2/')).length})</button></div>
           {catalogsLoading&&!itVersions.length?<div className="panel section-card" role="status">Carregando instruções técnicas…</div>:
           <Suspense fallback={<div className="panel section-card" role="status">Carregando biblioteca de ITs…</div>}>
             <ItLibrary
-              versions={itVersions.filter(v=>showOldIts?!v.arquivo_storage_path?.startsWith('modelos-v2/'):v.arquivo_storage_path?.startsWith('modelos-v2/'))}
+              versions={itVersions.filter(v=>showOldIts?!v.origem_revisao_id && !v.arquivo_storage_path?.startsWith('modelos-v2/'):!!v.origem_revisao_id || v.arquivo_storage_path?.startsWith('modelos-v2/'))}
               canManage={!!canManageIts}
               busyId={itBusyId}
+              onSaved={(created,enviado)=>{
+                if(created)setShowOldIts(false)
+                setMessage(enviado?'Documento vinculado. Confira a estrutura antes de publicar.':created?'Rascunho criado em Novos modelos. Confira os critérios e o documento antes de aprovar.':'Critérios salvos. Confira a revisão novamente.')
+                void loadCatalogs(true)
+              }}
               onStructure={id=>void structureItVersion(id)}
               onReview={version=>{const item=itVersions.find(it=>it.id===version.id);if(item)void reviewItVersion(item)}}
             />
@@ -4881,10 +4898,11 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
             </div>
 
             <div className="result-actions">
-              <button className="secondary" type="button" disabled={itBusyId===itReview.it.id} onClick={()=>structureItVersion(itReview.it.id)}>
+              {podeEstruturarIt(itReview.it.id) && <button className="secondary" type="button" disabled={itBusyId===itReview.it.id} onClick={()=>structureItVersion(itReview.it.id)}>
                 Reprocessar leitura
-              </button>
-              {itReview.it.status!=='publicada' && <button className="primary" type="button" disabled={itBusyId===itReview.it.id} onClick={()=>publishItVersion(itReview.it)}>
+              </button>}
+              {canManageIts && itReview.it.status==='em_revisao' && !itReview.marcador && <span>Atualize a leitura para validar esta revisão antes de publicar.</span>}
+              {canManageIts && itReview.marcador && itReview.it.status==='em_revisao' && <button className="primary" type="button" disabled={itBusyId===itReview.it.id} onClick={()=>publishItVersion(itReview.it)}>
                 Publicar versão
               </button>}
             </div>
