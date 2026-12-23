@@ -934,6 +934,7 @@ export default function App() {
   const [itFile, setItFile] = useState<File | null>(null)
   const [itBusyId, setItBusyId] = useState<string | null>(null)
   const [itReview, setItReview] = useState<{
+    marcador: string | null
     it: ItVersion
     checklist: any[]
     dimensionais: any[]
@@ -3464,6 +3465,7 @@ export default function App() {
     }
     const extraction=loaded.data.extracao_ia
     setItReview({
+      marcador:loaded.data.controle_revisao ?? null,
       it,
       checklist:loaded.data.checklist ?? [],
       dimensionais:loaded.data.dimensionais ?? [],
@@ -3474,9 +3476,10 @@ export default function App() {
 
 
   async function publishItVersion(it:ItVersion) {
+    if (!itReview?.marcador || itReview.it.id!==it.id) return setError("Atualize a revisão antes de publicar.")
     if (!window.confirm(`Publicar ${it.instrucoes_trabalho?.codigo ?? 'IT'} versão ${it.versao}? Esta estrutura passará a ser usada nas novas inspeções.`)) return
     setItBusyId(it.id)
-    const saved=await apiPost<any>(`/api/its/${it.id}/publicar`,{})
+    const saved=await apiPost<any>(`/api/its/${it.id}/publicar?revisao=${encodeURIComponent(itReview.marcador)}`,{})
     setItBusyId(null)
     if (saved.error) return setError(saved.error.message)
     setItReview(null)
@@ -4892,7 +4895,8 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
               {podeEstruturarIt(itReview.it.id) && <button className="secondary" type="button" disabled={itBusyId===itReview.it.id} onClick={()=>structureItVersion(itReview.it.id)}>
                 Reprocessar leitura
               </button>}
-              {canManageIts && itReview.it.status==='em_revisao' && <button className="primary" type="button" disabled={itBusyId===itReview.it.id} onClick={()=>publishItVersion(itReview.it)}>
+              {canManageIts && itReview.it.status==='em_revisao' && !itReview.marcador && <span>Atualize a leitura para validar esta revisão antes de publicar.</span>}
+              {canManageIts && itReview.marcador && itReview.it.status==='em_revisao' && <button className="primary" type="button" disabled={itBusyId===itReview.it.id} onClick={()=>publishItVersion(itReview.it)}>
                 Publicar versão
               </button>}
             </div>
