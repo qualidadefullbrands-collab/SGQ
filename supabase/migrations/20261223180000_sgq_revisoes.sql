@@ -69,11 +69,20 @@ begin
  if jsonb_typeof(p_itens) is distinct from 'array' or jsonb_array_length(p_itens)=0 then
    raise exception 'Sem alterações' using errcode='22023';
  end if;
+ if exists(select 1 from jsonb_array_elements(p_itens) a
+           group by a->>'grupo',(a->>'id')::uuid having count(*)>1) then
+   raise exception 'Critério duplicado' using errcode='22023';
+ end if;
  for item in select value from jsonb_array_elements(p_itens) loop
    chave:=(item->>'id')::uuid;
    dados:=item->'campos';
    if jsonb_typeof(dados) is distinct from 'object' or dados='{}'::jsonb then
      raise exception 'Campos inválidos' using errcode='22023';
+   end if;
+   if exists(select 1 from jsonb_each(dados) e
+       where jsonb_typeof(e.value) not in ('string','null')
+       and not (e.key in ('minimo','alvo','maximo') and jsonb_typeof(e.value)='number')) then
+     raise exception 'Valor inválido' using errcode='22023';
    end if;
    case item->>'grupo'
    when 'checklist' then
@@ -90,9 +99,9 @@ begin
      update public.it_parametros_dimensionais as t set
        nome=case when dados?'nome' then nullif(btrim(dados->>'nome'),'') else t.nome end,
        unidade=case when dados?'unidade' then nullif(btrim(dados->>'unidade'),'') else t.unidade end,
-       minimo=case when dados?'minimo' then nullif(btrim(dados->>'minimo'),'')::numeric else t.minimo end,
-       alvo=case when dados?'alvo' then nullif(btrim(dados->>'alvo'),'')::numeric else t.alvo end,
-       maximo=case when dados?'maximo' then nullif(btrim(dados->>'maximo'),'')::numeric else t.maximo end,
+       minimo=case when dados?'minimo' then replace(nullif(btrim(dados->>'minimo'),''),',','.')::numeric else t.minimo end,
+       alvo=case when dados?'alvo' then replace(nullif(btrim(dados->>'alvo'),''),',','.')::numeric else t.alvo end,
+       maximo=case when dados?'maximo' then replace(nullif(btrim(dados->>'maximo'),''),',','.')::numeric else t.maximo end,
        observacao=case when dados?'observacao' then nullif(btrim(dados->>'observacao'),'') else t.observacao end
      where id=chave and it_versao_id=p_id and ativo;
      if not found then raise exception 'Critério inválido' using errcode='22023'; end if;
