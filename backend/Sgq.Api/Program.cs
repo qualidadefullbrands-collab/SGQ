@@ -694,7 +694,7 @@ app.MapGet("/api/app/catalogos", async (HttpRequest request,IHttpClientFactory f
         var client=factory.CreateClient("supabase");
         await CurrentUserId(client,token);
         var its=RestAsync(client,token,HttpMethod.Get,"it_versoes",
-            "select=id,versao,status,vigencia,nivel_inspecao_padrao,leitura_ia_status,arquivo_nome,arquivo_storage_path,instrucoes_trabalho(codigo,titulo)&order=criado_em.desc");
+            "select=id,versao,status,vigencia,nivel_inspecao_padrao,leitura_ia_status,arquivo_nome,arquivo_storage_path,origem_revisao_id,instrucoes_trabalho(codigo,titulo)&order=criado_em.desc");
         var groups=RestAsync(client,token,HttpMethod.Get,"grupos_inspecao",
             "select=id,nome,codigo,tipo,status,tamanho_lote_estatistico,processo_id,subprocesso_codigo,nota_fiscal,origem,transporte,chegada_cd,processos(codigo,cliente,excluido_em)&reclassificado_em=is.null&order=criado_em.desc");
         await Task.WhenAll(its,groups);
@@ -2874,6 +2874,50 @@ app.MapPost("/api/inspecoes/{id}/concluir", async (string id,FinishInspectionReq
     catch(Exception e){return Results.Json(Error("Falha ao concluir inspeção.",e.Message),statusCode:500);}
 });
 
+app.MapPost("/api/its/{id}/rascunho", async (Guid id, ItDraftInput input,HttpRequest request,IHttpClientFactory factory)=>
+{
+    try
+    {
+        var token=Token(request);
+        var client=factory.CreateClient("supabase");
+        if(string.IsNullOrWhiteSpace(input.Versao))
+            return Results.Json(Error("Informe a nova revisão."),statusCode:400);
+        var result=await RestAsync(client,token,HttpMethod.Post,"rpc/sgq_clonar_it","",
+            new {p_id=id,p_versao=input.Versao.Trim()});
+        if(!Guid.TryParse(result?.ToString(),out var draftId)) throw new InvalidOperationException();
+        return Results.Ok(new {data=new {id=draftId},error=(object?)null});
+    }
+    catch(UnauthorizedAccessException e){return Results.Json(Error(e.Message),statusCode:401);}
+    catch(InvalidOperationException e) when(e.Message.Contains("23505"))
+    {return Results.Json(Error("Essa revisão já existe. Confira a biblioteca."),statusCode:409);}
+    catch(InvalidOperationException e) when(e.Message.Contains("42501"))
+    {return Results.Json(Error("Perfil sem permissão para criar revisão."),statusCode:403);}
+    catch(Exception){return Results.Json(Error("Não foi possível confirmar a criação. Consulte a biblioteca."),statusCode:500);}
+});
+
+app.MapPost("/api/its/{id}/criterios", async (Guid id, ItCriteriaInput input,HttpRequest request,IHttpClientFactory factory)=>
+{
+    try
+    {
+        var token=Token(request);
+        var client=factory.CreateClient("supabase");
+        if(input.Controle==Guid.Empty || input.Itens.ValueKind!=JsonValueKind.Array || input.Itens.GetArrayLength()==0)
+            return Results.Json(Error("Informe a revisão e os critérios alterados."),statusCode:400);
+        var result=await RestAsync(client,token,HttpMethod.Post,"rpc/sgq_editar_it","",
+            new {p_id=id,p_controle=input.Controle,p_itens=input.Itens});
+        if(!Guid.TryParse(result?.ToString(),out var marker)) throw new InvalidOperationException();
+        return Results.Ok(new {data=new {controle_revisao=marker},error=(object?)null});
+    }
+    catch(UnauthorizedAccessException e){return Results.Json(Error(e.Message),statusCode:401);}
+    catch(InvalidOperationException e) when(e.Message.Contains("40001"))
+    {return Results.Json(Error("Revisão alterada ou bloqueada. Confira suas anotações e reabra o editor."),statusCode:409);}
+    catch(InvalidOperationException e) when(e.Message.Contains("42501"))
+    {return Results.Json(Error("Perfil sem permissão para editar a revisão."),statusCode:403);}
+    catch(InvalidOperationException e) when(e.Message.Contains("HTTP 400"))
+    {return Results.Json(Error("Confira campos obrigatórios, classificação e limites dimensionais."),statusCode:422);}
+    catch(Exception){return Results.Json(Error("Não foi possível confirmar a edição. Consulte a revisão."),statusCode:500);}
+});
+
 app.MapPost("/api/its/{id}/estruturar", async (string id,HttpRequest request,IHttpClientFactory factory)=>
 {
     try
@@ -2887,7 +2931,7 @@ app.MapPost("/api/its/{id}/estruturar", async (string id,HttpRequest request,IHt
         var (profile,authorized)=FirstRow(profiles);
         if(!authorized||profile!.Value.GetProperty("perfil").GetString() is not ("administrador" or "gestor"))
             return Results.Json(Error("A gestão de versões exige gestor ou administrador."),statusCode:403);
-        var editable=await RestAsync(client,token,HttpMethod.Get,"it_versoes",$"select=id&id=eq.{versionId}&status=in.(rascunho,em_revisao)&limit=1");
+        var editable=await RestAsync(client,token,HttpMethod.Get,"it_versoes",$"select=id&id=eq.{versionId}&status=in.(rascunho,em_revisao)&arquivo_storage_path=not.is.null&limit=1");
         if(!FirstRow(editable).found)
             return Results.Json(Error("Versão indisponível para edição. Cadastre uma nova revisão."),statusCode:409);
         var fn=new HttpRequestMessage(HttpMethod.Post,$"{supabaseUrl}/functions/v1/estruturar-it");
@@ -5021,3 +5065,6 @@ public sealed class CountInventoryRequest {
     public string AmostraId { get; set; } = "";
     public decimal? Quantidade { get; set; }
 }
+
+public sealed record ItDraftInput(string? Versao);
+public sealed record ItCriteriaInput(Guid Controle, JsonElement Itens);
