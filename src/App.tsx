@@ -32,6 +32,7 @@ const SettingsPage=lazy(()=>import('./config/SettingsPage'))
 
 type Profile = { nome: string | null; perfil: 'administrador' | 'inspetor' | 'gestor' | 'consulta' }
 type ItVersion = {
+  origem_revisao_id?: string | null
   id: string
   versao: string
   status: string
@@ -3417,7 +3418,7 @@ export default function App() {
 
   function podeEstruturarIt(id:string) {
     const versao=itVersions.find(v=>v.id===id)
-    return !!canManageIts && !!versao && ['rascunho','em_revisao'].includes(versao.status)
+    return !!canManageIts && !!versao?.arquivo_storage_path && ['rascunho','em_revisao'].includes(versao.status)
   }
 
   async function structureItVersion(itVersionId:string, openReview=true) {
@@ -4846,13 +4847,18 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
               </div>
             </details>
           )}
-          <div className="row-actions" style={{margin:'12px 0'}}><button type="button" className={!showOldIts?'primary':'secondary'} onClick={()=>setShowOldIts(false)}>Novos modelos</button><button type="button" className={showOldIts?'primary':'secondary'} onClick={()=>setShowOldIts(true)}>Acervo anterior ({itVersions.filter(v=>!v.arquivo_storage_path?.startsWith('modelos-v2/')).length})</button></div>
+          <div className="row-actions" style={{margin:'12px 0'}}><button type="button" className={!showOldIts?'primary':'secondary'} onClick={()=>setShowOldIts(false)}>Novos modelos</button><button type="button" className={showOldIts?'primary':'secondary'} onClick={()=>setShowOldIts(true)}>Acervo anterior ({itVersions.filter(v=>!v.origem_revisao_id && !v.arquivo_storage_path?.startsWith('modelos-v2/')).length})</button></div>
           {catalogsLoading&&!itVersions.length?<div className="panel section-card" role="status">Carregando instruções técnicas…</div>:
           <Suspense fallback={<div className="panel section-card" role="status">Carregando biblioteca de ITs…</div>}>
             <ItLibrary
-              versions={itVersions.filter(v=>showOldIts?!v.arquivo_storage_path?.startsWith('modelos-v2/'):v.arquivo_storage_path?.startsWith('modelos-v2/'))}
+              versions={itVersions.filter(v=>showOldIts?!v.origem_revisao_id && !v.arquivo_storage_path?.startsWith('modelos-v2/'):!!v.origem_revisao_id || v.arquivo_storage_path?.startsWith('modelos-v2/'))}
               canManage={!!canManageIts}
               busyId={itBusyId}
+              onSaved={created=>{
+                if(created)setShowOldIts(false)
+                setMessage(created?'Rascunho criado em Novos modelos. Confira os critérios e o documento antes de aprovar.':'Critérios salvos. Confira a revisão novamente.')
+                void loadCatalogs(true)
+              }}
               onStructure={id=>void structureItVersion(id)}
               onReview={version=>{const item=itVersions.find(it=>it.id===version.id);if(item)void reviewItVersion(item)}}
             />
