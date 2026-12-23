@@ -1,6 +1,8 @@
 -- Aplicar somente após homologação. Não corrige nem regrava versões antigas.
 begin;
-alter table public.it_versoes add column controle_revisao uuid;
+alter table public.it_versoes add column controle_revisao uuid,
+  add column confirmacao_revisao uuid;
+-- Campo transitório de entrada. A confirmação nunca fica disponível para reuso.
 -- Versões históricas permanecem sem marcador. Uma nova escrita gera o primeiro.
 create function private.sgq_guardar_identidade_it() returns trigger
 language plpgsql security definer set search_path = pg_catalog as $$
@@ -37,16 +39,18 @@ begin
     if tg_op <> 'UPDATE' or old.status is distinct from 'em_revisao'
        or new.status <> 'publicada'
        or coalesce(private.current_sgq_role(),'') not in ('administrador','gestor')
+       or old.controle_revisao is null or new.confirmacao_revisao is distinct from old.controle_revisao
        or auth.uid() is null or new.revisado_por is distinct from auth.uid()
        or new.leitura_ia_status is distinct from 'publicada'
-       or (to_jsonb(new) - array['status','leitura_ia_status','revisado_por','revisado_em'])
-          <> (to_jsonb(old) - array['status','leitura_ia_status','revisado_por','revisado_em']) then
+       or (to_jsonb(new) - array['confirmacao_revisao','status','leitura_ia_status','revisado_por','revisado_em'])
+          <> (to_jsonb(old) - array['confirmacao_revisao','status','leitura_ia_status','revisado_por','revisado_em']) then
       raise exception 'Publicação exige revisão e responsável autorizado.' using errcode='42501';
     end if;
     new.revisado_em := statement_timestamp();
   else
     new.controle_revisao := gen_random_uuid();
   end if;
+  new.confirmacao_revisao := null;
   return new;
 end $$;
 
