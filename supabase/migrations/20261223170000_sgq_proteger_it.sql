@@ -1,5 +1,24 @@
 -- Aplicar somente após homologação. Não corrige nem regrava versões antigas.
 begin;
+alter table public.it_versoes add column controle_revisao uuid;
+-- Versões históricas permanecem sem marcador. Uma nova escrita gera o primeiro.
+create function private.sgq_guardar_identidade_it() returns trigger
+language plpgsql security definer set search_path = pg_catalog as $
+begin
+  if (old.codigo,old.titulo) is distinct from (new.codigo,new.titulo) then
+    if exists(select 1 from public.it_versoes where instrucao_trabalho_id=old.id
+              and status in ('publicada','obsoleta')) then
+      raise exception 'Código e título vinculados a uma versão protegida.' using errcode='42501';
+    end if;
+    update public.it_versoes set controle_revisao=gen_random_uuid()
+      where instrucao_trabalho_id=old.id;
+  end if;
+  return new;
+end $;
+revoke all on function private.sgq_guardar_identidade_it() from public, anon, authenticated;
+create trigger sgq_guardar_identidade_it before update of codigo,titulo on public.instrucoes_trabalho
+for each row execute function private.sgq_guardar_identidade_it();
+
 create function private.sgq_guardar_versao_it() returns trigger
 language plpgsql security invoker set search_path = pg_catalog as $$
 begin
@@ -25,6 +44,8 @@ begin
       raise exception 'Publicação exige revisão e responsável autorizado.' using errcode='42501';
     end if;
     new.revisado_em := statement_timestamp();
+  else
+    new.controle_revisao := gen_random_uuid();
   end if;
   return new;
 end $$;
@@ -47,9 +68,10 @@ begin
       raise exception 'Conteúdo de IT protegido. Cadastre uma nova revisão.' using errcode='42501';
     end if;
   end loop;
+  update public.it_versoes set controle_revisao=gen_random_uuid() where id in (origem,destino);
   if tg_op = 'DELETE' then return old; end if;
   return new;
-end $$;
+end $;
 
 revoke all on function private.sgq_guardar_conteudo_it() from public, anon, authenticated;
 revoke all on function private.sgq_guardar_versao_it() from public, anon, authenticated;
