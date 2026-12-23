@@ -4479,7 +4479,7 @@ app.MapPost("/api/its/{id}/publicar", async (string id,HttpRequest request,IHttp
         if(!Guid.TryParse(request.Query["revisao"].ToString(),out var marker))
             return Results.Json(Error("Reabra a revisão antes de publicar."),statusCode:409);
         var published=await RestAsync(client,token,HttpMethod.Patch,"it_versoes",$"select=id&id=eq.{versionId}&status=eq.em_revisao&controle_revisao=eq.{marker}",
-            new {status="publicada",leitura_ia_status="publicada",revisado_por=userId,revisado_em=DateTimeOffset.UtcNow},"return=representation");
+            new {status="publicada",confirmacao_revisao=marker,leitura_ia_status="publicada",revisado_por=userId,revisado_em=DateTimeOffset.UtcNow},"return=representation");
         if(!FirstRow(published).found)
             return Results.Json(Error("Versão alterada ou fora de revisão. Confira os critérios novamente."),statusCode:409);
         return Results.Ok(new {data=new {ok=true},error=(object?)null});
