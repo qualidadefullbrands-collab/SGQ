@@ -2911,15 +2911,18 @@ app.MapGet("/api/its/{id}/revisao", async (string id,HttpRequest request,IHttpCl
     {
         var token=Token(request);
         var client=factory.CreateClient("supabase");
+        // Ler o marcador antes dos itens. Qualquer edição posterior invalida o PATCH.
+        var version=await RestAsync(client,token,HttpMethod.Get,"it_versoes",$"select=extracao_ia,controle_revisao&id=eq.{Uri.EscapeDataString(id)}&limit=1");
+        var (versionRow,found)=FirstRow(version);
+        if(!found) return Results.Json(Error("Versão indisponível."),statusCode:404);
+        var marker=versionRow!.Value.GetProperty("controle_revisao").GetString();
         var checks=RestAsync(client,token,HttpMethod.Get,"it_checklist",$"select=*&it_versao_id=eq.{Uri.EscapeDataString(id)}&ativo=eq.true&order=ordem.asc");
         var dims=RestAsync(client,token,HttpMethod.Get,"it_parametros_dimensionais",$"select=*&it_versao_id=eq.{Uri.EscapeDataString(id)}&ativo=eq.true&order=ordem.asc");
         var tests=RestAsync(client,token,HttpMethod.Get,"it_testes_especiais",$"select=*&it_versao_id=eq.{Uri.EscapeDataString(id)}&ativo=eq.true&order=ordem.asc");
-        var version=RestAsync(client,token,HttpMethod.Get,"it_versoes",$"select=extracao_ia&id=eq.{Uri.EscapeDataString(id)}&limit=1");
-        await Task.WhenAll(checks,dims,tests,version);
-        var (versionRow,_)=FirstRow(version.Result);
+        await Task.WhenAll(checks,dims,tests);
         JsonElement? extraction=versionRow.HasValue&&versionRow.Value.TryGetProperty("extracao_ia",out var ex)?ex.Clone():null;
         return Results.Ok(new {data=new {
-            checklist=checks.Result,dimensionais=dims.Result,testes=tests.Result,extracao_ia=extraction
+            checklist=checks.Result,dimensionais=dims.Result,testes=tests.Result,extracao_ia=extraction,controle_revisao=marker
         },error=(object?)null});
     }
     catch(UnauthorizedAccessException e){return Results.Json(Error(e.Message),statusCode:401);}
@@ -4473,10 +4476,12 @@ app.MapPost("/api/its/{id}/publicar", async (string id,HttpRequest request,IHttp
         var (profile,authorized)=FirstRow(profiles);
         if(!authorized||profile!.Value.GetProperty("perfil").GetString() is not ("administrador" or "gestor"))
             return Results.Json(Error("A gestão de versões exige gestor ou administrador."),statusCode:403);
-        var published=await RestAsync(client,token,HttpMethod.Patch,"it_versoes",$"select=id&id=eq.{versionId}&status=eq.em_revisao",
+        if(!Guid.TryParse(request.Query["revisao"].ToString(),out var marker))
+            return Results.Json(Error("Reabra a revisão antes de publicar."),statusCode:409);
+        var published=await RestAsync(client,token,HttpMethod.Patch,"it_versoes",$"select=id&id=eq.{versionId}&status=eq.em_revisao&controle_revisao=eq.{marker}",
             new {status="publicada",leitura_ia_status="publicada",revisado_por=userId,revisado_em=DateTimeOffset.UtcNow},"return=representation");
         if(!FirstRow(published).found)
-            return Results.Json(Error("Somente uma versão em revisão pode ser publicada. Atualize a biblioteca."),statusCode:409);
+            return Results.Json(Error("Versão alterada ou fora de revisão. Confira os critérios novamente."),statusCode:409);
         return Results.Ok(new {data=new {ok=true},error=(object?)null});
     }
     catch(UnauthorizedAccessException e){return Results.Json(Error(e.Message),statusCode:401);}
