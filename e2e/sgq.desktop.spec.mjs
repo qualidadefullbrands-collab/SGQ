@@ -158,3 +158,41 @@ test('simulação de IT carrega revisão e descarta respostas sem gravar', async
   await abrir.click()
   await expect(resposta).toHaveValue('')
 })
+
+test('gestor cria revisão e envia somente critérios modificados',async ({ isolated })=>{
+  const { page }=isolated
+  const origem='22222222-2222-4222-8222-222222222222'
+  const destino='33333333-3333-4333-8333-333333333333'
+  const item='44444444-4444-4444-8444-444444444444'
+  const headers={'access-control-allow-origin':'*','access-control-allow-methods':'GET, POST, OPTIONS','access-control-allow-headers':'*'}
+  const postagens=[]
+  const responder=(route,data)=>route.fulfill({headers,json:{data,error:null}})
+  await signIn(isolated)
+  await page.route('**/api/app/catalogos',route=>{
+    if(!postagens.length || route.request().method()!=='GET')return route.fallback()
+    return responder(route,{itVersions:[{id:destino,origem_revisao_id:origem,versao:'2',status:'rascunho',leitura_ia_status:'nao_iniciada',instrucoes_trabalho:{codigo:'IT-QA-001',titulo:'Produto QA'}}],groups:[]})
+  })
+  await page.route('**/api/its/**',route=>{
+    const req=route.request()
+    const path=new URL(req.url()).pathname
+    if(req.method()==='OPTIONS')return route.fulfill({status:204,headers})
+    if(req.method()==='GET' && path==='/api/its/'+destino+'/revisao')
+      return responder(route,{controle_revisao:'controle-1',checklist:[{id:item,requisito:'Base'}],dimensionais:[],testes:[]})
+    if(req.method()==='POST' && [('/api/its/'+origem+'/rascunho'),('/api/its/'+destino+'/criterios')].includes(path)){
+      postagens.push(req.postDataJSON())
+      return responder(route,path.endsWith('rascunho')?{id:destino}:{controle_revisao:'controle-2'})
+    }
+    return route.fallback()
+  })
+  await page.getByRole('complementary',{name:'Navegação de inspeções'}).getByRole('button',{name:'Instruções técnicas',exact:true}).click()
+  await page.getByRole('button',{name:/Acervo anterior/}).click()
+  await page.getByRole('button',{name:'Nova revisão',exact:true}).click()
+  const modal=page.getByRole('dialog')
+  await modal.getByLabel('Nova versão').fill('2')
+  await modal.getByRole('button',{name:'Criar rascunho'}).click()
+  await page.getByRole('button',{name:'Editar critérios'}).click()
+  await modal.getByLabel('Requisito').fill('Conferir acabamento')
+  await modal.getByRole('button',{name:'Salvar critérios'}).click()
+  await expect(modal).toHaveCount(0)
+  expect(postagens).toEqual([{versao:'2'},{controle:'controle-1',itens:[{grupo:'checklist',id:item,campos:{requisito:'Conferir acabamento'}}]}])
+})
