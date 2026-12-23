@@ -1,7 +1,7 @@
 -- Aplicar somente após homologação. Não corrige nem regrava versões antigas.
 begin;
-alter table public.it_versoes add column controle_revisao uuid,
-  add column confirmacao_revisao uuid;
+alter table public.it_versoes add column if not exists controle_revisao uuid,
+  add column if not exists confirmacao_revisao uuid;
 -- Campo transitório de entrada. A confirmação nunca fica disponível para reuso.
 -- Versões históricas permanecem sem marcador. Uma nova escrita gera o primeiro.
 create function private.sgq_guardar_identidade_it() returns trigger
