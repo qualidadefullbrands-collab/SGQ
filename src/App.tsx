@@ -3414,7 +3414,16 @@ export default function App() {
     await Promise.all([loadStock(),openInspection(selectedInspectionId)])
   }
 
+  function podeEstruturarIt(id:string) {
+    const versao=itVersions.find(v=>v.id===id)
+    return !!canManageIts && !!versao && ['rascunho','em_revisao'].includes(versao.status)
+  }
+
   async function structureItVersion(itVersionId:string, openReview=true) {
+    if (!podeEstruturarIt(itVersionId)) {
+      setError('Consulte a Qualidade para cadastrar uma nova revisão da IT.')
+      return false
+    }
     setItBusyId(itVersionId)
     setError('')
     const result=await apiPost<any>(`/api/its/${itVersionId}/estruturar`,{})
@@ -4453,8 +4462,7 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
               {!detail.checklist?.length && (
                 <div className="empty">
                   <strong>Checklist ainda não carregado para esta inspeção.</strong>
-                  <span>A IT pode ser estruturada agora sem recriar a inspeção nem perder os dados já registrados.</span>
-                  {detail.it_versao_id && detail.status!=='concluida' && (
+                  {detail.it_versao_id && detail.status!=='concluida' && podeEstruturarIt(detail.it_versao_id) ? (
                     <button
                       type="button"
                       className="secondary small"
@@ -4463,7 +4471,7 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
                     >
                       {itBusyId===detail.it_versao_id?'Estruturando IT…':'Estruturar IT agora'}
                     </button>
-                  )}
+                  ) : <span>Solicite à Qualidade a conferência da versão vinculada. Os dados desta inspeção serão preservados.</span>}
                 </div>
               )}
             </div>
@@ -4881,10 +4889,10 @@ ${graphic ? '^FO575,24'+graphic+'^FS' : ''}
             </div>
 
             <div className="result-actions">
-              <button className="secondary" type="button" disabled={itBusyId===itReview.it.id} onClick={()=>structureItVersion(itReview.it.id)}>
+              {podeEstruturarIt(itReview.it.id) && <button className="secondary" type="button" disabled={itBusyId===itReview.it.id} onClick={()=>structureItVersion(itReview.it.id)}>
                 Reprocessar leitura
-              </button>
-              {itReview.it.status!=='publicada' && <button className="primary" type="button" disabled={itBusyId===itReview.it.id} onClick={()=>publishItVersion(itReview.it)}>
+              </button>}
+              {canManageIts && itReview.it.status==='em_revisao' && <button className="primary" type="button" disabled={itBusyId===itReview.it.id} onClick={()=>publishItVersion(itReview.it)}>
                 Publicar versão
               </button>}
             </div>
