@@ -84,3 +84,11 @@ export async function apiPut<T=any>(path:string, body:any):Promise<{data:T|null;
 }
 
 export { apiUrl }
+
+export async function encaminharRevisao(id:string,controle:string,vigencia:string,arquivo:File){
+  const form=new FormData()
+  form.append('file',arquivo)
+  form.append('controle',controle)
+  form.append('vigencia',vigencia)
+  return apiRequest('/api/its/'+encodeURIComponent(id)+'/documento-revisao',{method:'POST',body:form})
+}
