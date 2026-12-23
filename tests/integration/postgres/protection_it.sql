@@ -47,12 +47,16 @@ begin
   perform public.qa_bloqueio(format('update public.%I set it_versao_id=%L where id=2',t,a));
  end loop;
  perform public.qa_bloqueio(format('update public.it_versoes set status=''publicada'',leitura_ia_status=''publicada'',revisado_por=auth.uid() where id=%L',b));
+ perform public.qa_bloqueio(format('update public.it_versoes set status=''publicada'',leitura_ia_status=''publicada'',revisado_por=auth.uid(),confirmacao_revisao=controle_revisao where id=%L',b));
  perform set_config('sgq_test.role','gestor',false);
- update public.it_versoes set status='publicada',leitura_ia_status='publicada',revisado_por=auth.uid() where id=b and controle_revisao=marcador;
+ perform public.qa_bloqueio(format('update public.it_versoes set status=''publicada'',leitura_ia_status=''publicada'',revisado_por=auth.uid() where id=%L',b));
+ perform public.qa_bloqueio(format('update public.it_versoes set status=''publicada'',leitura_ia_status=''publicada'',revisado_por=auth.uid(),confirmacao_revisao=%L where id=%L',marcador,b));
+ update public.it_versoes set status='publicada',leitura_ia_status='publicada',revisado_por=auth.uid(),confirmacao_revisao=marcador where id=b and controle_revisao=marcador;
  if found then raise exception 'QC_FAIL: aprovação desatualizada'; end if;
  select controle_revisao into strict marcador from public.it_versoes where id=b;
- update public.it_versoes set status='publicada',leitura_ia_status='publicada',revisado_por=auth.uid() where id=b and controle_revisao=marcador;
+ update public.it_versoes set status='publicada',leitura_ia_status='publicada',revisado_por=auth.uid(),confirmacao_revisao=marcador where id=b and controle_revisao=marcador;
  if not found then raise exception 'QC_FAIL: publicação'; end if;
+ if exists(select 1 from public.it_versoes where id=b and (confirmacao_revisao is not null or revisado_em is null)) then raise exception 'QC_FAIL: metadados da revisão'; end if;
  perform public.qa_bloqueio(format('update public.it_versoes set revisado_em=now() where id=%L',b));
  perform public.qa_bloqueio(format('update public.it_versoes set status=''obsoleta'',versao=''3'' where id=%L',b));
  update public.it_versoes set status='obsoleta' where id=b;
