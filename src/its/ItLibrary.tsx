@@ -22,7 +22,7 @@ type Props = {
   versions: ItLibraryEntry[]
   canManage: boolean
   busyId: string | null
-  onSaved: (created:boolean)=>void
+  onSaved: (created:boolean,enviado?:boolean)=>void
   onStructure: (versionId: string) => void
   onReview: (version: ItLibraryEntry) => void
 }
@@ -100,10 +100,10 @@ export default function ItLibrary({ versions, canManage, busyId, onStructure, on
 
   return (
     <section className="sgq-it-library" aria-label="Biblioteca de instruções técnicas">
-      {canManage && editando && <EditorRevisao it={editando} fechar={()=>editar(null)} atualizar={id=>{
+      {canManage && editando && <EditorRevisao it={editando} fechar={()=>editar(null)} atualizar={(id,enviado)=>{
         atualizar(n=>n+1)
         editar(null)
-        onSaved(id!==editando.id)
+        onSaved(id!==editando.id,enviado)
       }}/>}
       {canManage && !busyId && <Simulador key={geracao+JSON.stringify(versions.map(v=>[v.id,v.versao,v.status,v.leitura_ia_status]))} versions={versions} />}
       <header className="sgq-it-library-toolbar">
@@ -149,7 +149,7 @@ export default function ItLibrary({ versions, canManage, busyId, onStructure, on
           {filtered.map(version => {
             const lifecycle = itLifecycle(version.status)
             const loading = busyId === version.id
-            const canStructure = canManage && !!version.arquivo_storage_path && ['rascunho','em_revisao'].includes(version.status) && ['nao_iniciada', 'aguardando', 'erro'].includes(version.leitura_ia_status)
+            const canStructure = canManage && !version.origem_revisao_id && !!version.arquivo_storage_path && ['rascunho','em_revisao'].includes(version.status) && ['nao_iniciada', 'aguardando', 'erro'].includes(version.leitura_ia_status)
             const canReview = !!version.origem_revisao_id || ['revisao', 'publicada'].includes(version.leitura_ia_status)
             return (
               <article className="sgq-it-library-card" key={version.id}>
@@ -167,7 +167,7 @@ export default function ItLibrary({ versions, canManage, busyId, onStructure, on
                     {version.vigencia && <span>Vigência informada: <strong>{dateBR(version.vigencia)}</strong></span>}
                     {version.arquivo_nome && <span className="sgq-it-library-filename" title={version.arquivo_nome}>{version.arquivo_nome}</span>}
                   </div>
-                  <p className="sgq-it-library-ia"><span aria-hidden="true">●</span> {version.origem_revisao_id && !version.arquivo_storage_path?'Cópia em rascunho · documento pendente':iaReading(version.leitura_ia_status)}</p>
+                  <p className="sgq-it-library-ia"><span aria-hidden="true">●</span> {version.origem_revisao_id ? (version.arquivo_storage_path?'Critérios da revisão manual':'Cópia em rascunho · documento pendente'):iaReading(version.leitura_ia_status)}</p>
                 </div>
                 <div className="sgq-it-library-actions">
                   {canManage && ['publicada','obsoleta'].includes(version.status) &&
